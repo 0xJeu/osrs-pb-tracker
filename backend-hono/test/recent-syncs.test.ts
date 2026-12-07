@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { db } from '../src/db/client.js';
@@ -5,6 +6,31 @@ import { personalBests } from '../src/db/schema.js';
 import { insertTestPlayerWithPb } from './helpers.js';
 
 describe('GET /api/recent-syncs', () => {
+  it('moves a player to the top when a sync inserts a new PB', async () => {
+    async function sync(displayName: string, pbs: Record<string, number>) {
+      const res = await app.request('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountHash: `activity-${displayName}`, displayName,
+          installSecret: 'a'.repeat(20), pbs,
+        }),
+      });
+      expect(res.status).toBe(200);
+    }
+    await sync('Alpha', { Zulrah: 80 });
+    await sync('Bravo', { Zulrah: 90 });
+    await sync('Alpha', { Zulrah: 80, Vorkath: 70 });
+    const res = await app.request('/api/recent-syncs?limit=10');
+    const rows = await res.json() as Array<{ id: number; displayName: string; pbCount: number; updatedAt: string }>;
+    expect(rows.map((row) => row.displayName)).toEqual(['Alpha', 'Bravo']);
+    expect(rows[0].pbCount).toBe(2);
+    const [pb] = await db.select().from(personalBests).where(and(
+      eq(personalBests.playerId, rows[0].id), eq(personalBests.boss, 'vorkath')
+    ));
+    expect(rows[0].updatedAt).toBe(pb.updatedAt.toISOString());
+  });
+
   it('returns an empty array when nothing is synced', async () => {
     const res = await app.request('/api/recent-syncs?limit=10');
 
@@ -48,7 +74,7 @@ describe('GET /api/recent-syncs', () => {
       {
         id: newer.id,
         displayName: 'Newer Sync',
-        updatedAt: '2026-07-05T12:00:00.000Z',
+        updatedAt: '2026-07-05T12:01:00.000Z',
         pbCount: 2,
       },
       {

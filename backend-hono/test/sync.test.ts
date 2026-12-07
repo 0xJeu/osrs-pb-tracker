@@ -587,6 +587,7 @@ describe('POST /api/sync', () => {
       // doesn't slip through by only ever checking for absence.
       expect(tags).toContain(bossCacheTag('zulrah'));
       expect(tags).toContain(playerIdCacheTag(improvedJson.playerId));
+      expect(tags).toContain(cacheTags.recentSyncs);
       // This is the cross-player rank-staleness case dual-tagging exists for:
       // another player's profile may be tagged either exact or bucket, and
       // an improvement from a DIFFERENT player must invalidate both so

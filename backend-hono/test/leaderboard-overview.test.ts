@@ -53,13 +53,17 @@ describe('GET /api/leaderboard-overview', () => {
     });
   });
 
-  it('breaks a tied fastest time deterministically by display name', async () => {
-    await insertTestPlayerWithPb({ boss: 'vorkath', timeSeconds: 60, displayName: 'Zed', accountHash: 'tie-1' });
-    await insertTestPlayerWithPb({ boss: 'vorkath', timeSeconds: 60, displayName: 'Abe', accountHash: 'tie-2' });
+  it('chooses the earliest tied PB as the leaderboard leader', async () => {
+    await insertTestPlayerWithPb({ boss: 'vorkath', timeSeconds: 60, displayName: 'Zed', accountHash: 'tie-1', updatedAt: new Date('2026-07-01T00:00:00.000Z') });
+    await insertTestPlayerWithPb({ boss: 'vorkath', timeSeconds: 60, displayName: 'Abe', accountHash: 'tie-2', updatedAt: new Date('2026-07-02T00:00:00.000Z') });
 
     const res = await app.request('/api/leaderboard-overview');
     const json = (await res.json()) as Array<{ boss: string; leader: { displayName: string } | null }>;
-    expect(json.find((row) => row.boss === 'vorkath')?.leader?.displayName).toBe('Abe');
+    const leader = json.find((row) => row.boss === 'vorkath')?.leader?.displayName;
+    expect(leader).toBe('Zed');
+    const leaderboard = await app.request('/api/leaderboard/vorkath?limit=1');
+    const rows = await leaderboard.json() as Array<{ displayName: string }>;
+    expect(rows[0].displayName).toBe(leader);
   });
 
   it('ignores non-curated bosses entirely', async () => {

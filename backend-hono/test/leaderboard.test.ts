@@ -3,6 +3,42 @@ import { app } from '../src/app.js';
 import { insertManyTestPlayersWithPbs, insertTestPlayerWithPb } from './helpers.js';
 
 describe('GET /api/leaderboard/:boss', () => {
+  it('returns complete pages in earliest-first tie order', async () => {
+    const BASE = Date.parse('2026-07-01T00:00:00.000Z');
+    const fixture = Array.from({ length: 100 }, (_, i) => ({
+      boss: 'vorkath',
+      timeSeconds: 60 + Math.floor((99 - i) / 10),
+      displayName: `Tie${i}`,
+      accountHash: `tie-acct-${i}`,
+      updatedAt: new Date(BASE + ((i * 37) % 100) * 1000),
+    }));
+    await insertManyTestPlayersWithPbs(fixture);
+    const expected = [...fixture]
+      .sort((a, b) => a.timeSeconds - b.timeSeconds || a.updatedAt.getTime() - b.updatedAt.getTime())
+      .map((row) => row.displayName);
+    expect(expected.slice(0, 3)).toEqual(['Tie92', 'Tie95', 'Tie98']);
+    const names: string[] = [];
+    for (const offset of [0, 25, 50, 75]) {
+      const res = await app.request(`/api/leaderboard/vorkath?limit=25&offset=${offset}`);
+      expect(res.status).toBe(200);
+      const json = await res.json() as { rows: Array<{ displayName: string }> };
+      names.push(...json.rows.map((row) => row.displayName));
+    }
+    expect(names).toHaveLength(100);
+    expect(new Set(names).size).toBe(100);
+    expect(names).toEqual(expected);
+  });
+
+  it('uses PB id as the final tiebreak', async () => {
+    await insertManyTestPlayersWithPbs(['Cee', 'Abe', 'Bea'].map((displayName) => ({
+      boss: 'zulrah', timeSeconds: 70, displayName, accountHash: `id-tie-${displayName}`,
+      updatedAt: new Date('2026-07-01T00:00:00.000Z'),
+    })));
+    const res = await app.request('/api/leaderboard/zulrah?limit=25');
+    const json = await res.json() as Array<{ displayName: string }>;
+    expect(json.map((row) => row.displayName)).toEqual(['Cee', 'Abe', 'Bea']);
+  });
+
   it('returns an empty array when nobody has synced that boss', async () => {
     const res = await app.request('/api/leaderboard/zulrah?limit=25');
     expect(res.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
