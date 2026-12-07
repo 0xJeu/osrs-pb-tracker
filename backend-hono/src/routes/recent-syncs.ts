@@ -1,4 +1,4 @@
-import { count, desc, eq } from 'drizzle-orm';
+import { count, desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { db } from '../db/client.js';
 import { personalBests, players } from '../db/schema.js';
@@ -17,17 +17,18 @@ function parseLimit(value: string | undefined) {
 
 recentSyncs.get('/', async (c) => {
   const limit = parseLimit(c.req.query('limit'));
+  const lastActivity = sql<string>`GREATEST(${players.updatedAt}, MAX(${personalBests.updatedAt}))`;
   const rows = await db
     .select({
       id: players.id,
       displayName: players.displayName,
-      updatedAt: players.updatedAt,
+      updatedAt: lastActivity,
       pbCount: count(personalBests.id),
     })
     .from(players)
     .leftJoin(personalBests, eq(personalBests.playerId, players.id))
     .groupBy(players.id, players.displayName, players.updatedAt)
-    .orderBy(desc(players.updatedAt))
+    .orderBy(desc(lastActivity), desc(players.id))
     .limit(limit);
 
   setSharedCache(c, cachePolicies.publicData, [cacheTags.recentSyncs]);
@@ -35,7 +36,7 @@ recentSyncs.get('/', async (c) => {
     rows.map((row) => ({
       id: row.id,
       displayName: row.displayName,
-      updatedAt: row.updatedAt.toISOString(),
+      updatedAt: new Date(row.updatedAt).toISOString(),
       pbCount: Number(row.pbCount),
     }))
   );

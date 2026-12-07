@@ -6,6 +6,22 @@ import { resetProfileBucketFallbackMetric } from '../src/lib/cache.js';
 import { insertTestPlayerWithPb } from './helpers.js';
 
 describe('GET /api/players/:name', () => {
+  it('ranks tied PBs by their exact leaderboard position', async () => {
+  const first = await insertTestPlayerWithPb({
+    boss: 'zulrah', timeSeconds: 60, displayName: 'First',
+    updatedAt: new Date('2026-07-01T00:00:00.000Z'),
+  });
+  const second = await insertTestPlayerWithPb({
+    boss: 'zulrah', timeSeconds: 60, displayName: 'Second',
+    updatedAt: new Date('2026-07-02T00:00:00.000Z'),
+  });
+    for (const [player, rank] of [[first, 1], [second, 2]] as const) {
+      const res = await app.request(`/api/players/${player.displayName}`);
+      const json = await res.json();
+      expect(json.pbs).toEqual([expect.objectContaining({ boss: 'zulrah', rank })]);
+    }
+  });
+
   it('returns 404 for an unknown player', async () => {
     const res = await app.request('/api/players/Nobody?ignored=true');
     expect(res.status).toBe(404);

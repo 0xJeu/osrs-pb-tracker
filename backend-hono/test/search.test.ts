@@ -51,10 +51,10 @@ describe('GET /api/search', () => {
   });
 
   it('resolves common boss aliases in universal search', async () => {
-    await insertTestPlayerWithPb({ boss: 'tombs of amascut - expert mode', timeSeconds: 900, displayName: 'Raider' });
+    await insertTestPlayerWithPb({ boss: 'tombs of amascut - expert - fastest overall (solo)', timeSeconds: 900, displayName: 'Raider' });
     const res = await app.request('/api/search/all?q=toa');
     expect(await res.json()).toEqual([
-      { type: 'boss', value: 'tombs of amascut - expert mode' },
+      { type: 'boss', value: 'tombs of amascut - expert - fastest overall (solo)' },
     ]);
   });
 

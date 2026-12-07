@@ -1,3 +1,4 @@
+import { TRACKED_BOSS_KEYS } from '../src/lib/trackedBosses.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app.js';
 import {
@@ -13,20 +14,12 @@ import { truncateAll } from './helpers.js';
 // profileCacheTags). Kept out of players.test.ts because seeding 125-127
 // PBs per scenario would make that file's setup unwieldy.
 //
-// Synthetic boss keys: src/lib/trackedBosses.ts's isTrackedBoss does PREFIX
-// matching ("zulrah variant 0".startsWith('zulrah') is true), so distinct
-// "zulrah variant N" strings are all accepted by the sync route's allowlist,
-// are each a distinct (player_id, boss) row, and don't hit the
-// REDUNDANT_BARE_MODE_KEYS/NIGHTMARE_TEAM_SIZE_PATTERN dedup rules (those
-// only match specific raid-mode/nightmare strings, not "zulrah ..."). This
-// lets one player accumulate 125+ distinct tracked-boss PBs without needing
-// 125 different real bosses.
+// Use distinct real tracked keys, excluding bare activities whose floors
+// exceed these synthetic times. Keep zulrah first for improvement assertions.
 function syntheticBossPbs(count: number): Record<string, number> {
-  const pbs: Record<string, number> = {};
-  for (let i = 0; i < count; i++) {
-    pbs[`zulrah variant ${i}`] = 60 + i;
-  }
-  return pbs;
+  const excluded = new Set(['inferno', 'theatre of blood', 'yama', "phosani's nightmare"]);
+  const keys = ['zulrah', ...[...TRACKED_BOSS_KEYS].filter((key) => key !== 'zulrah' && !excluded.has(key))];
+  return Object.fromEntries(keys.slice(0, count).map((key, i) => [key, 60 + i]));
 }
 
 function syncRequest(body: unknown) {
@@ -188,7 +181,7 @@ describe('bucket-fallback profile (127+ PBs): player-id/player-name invalidation
       accountHash: 'bucket-fallback-account',
       displayName: 'BucketFallbackPlayerRenamed',
       installSecret: secret,
-      pbs: { 'zulrah variant 0': 1 }, // faster than its seeded time (60)
+      pbs: { zulrah: 1 }, // faster than its seeded time (60)
     });
     expect(updated.status).toBe(200);
     expect((await updated.json()).updated).toBe(1);
@@ -201,7 +194,7 @@ describe('bucket-fallback profile (127+ PBs): player-id/player-name invalidation
     // The changed boss's exact AND bucket tags are both invalidated
     // regardless of which scheme this specific profile's cached response
     // currently uses - this profile is a concrete case on the bucket side.
-    expect(tags).toContain(profileBossExactCacheTag('zulrah variant 0'));
-    expect(tags).toContain(profileBossBucketCacheTag('zulrah variant 0'));
+    expect(tags).toContain(profileBossExactCacheTag('zulrah'));
+    expect(tags).toContain(profileBossBucketCacheTag('zulrah'));
   });
 });
