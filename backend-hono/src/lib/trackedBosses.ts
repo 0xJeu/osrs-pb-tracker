@@ -1,23 +1,9 @@
 /**
- * Bosses/activities Jagex actually tracks an official personal best time for,
- * per the OSRS Wiki's Combat Achievements/Bosses page
- * (https://oldschool.runescape.wiki/w/Combat_Achievements/Bosses), which
- * documents the same server-tracked data that also powers the in-game
- * Combat Achievements UI.
- *
- * Many other bosses (GWD, Dagannoth Kings, Cerberus, Kraken, King Black
- * Dragon, etc.) have no official Jagex personal best at all - any
- * "personalbest" RSProfile key RuneLite reports for them is a client-side
- * artifact, not something Jagex validates, and can also be spoofed via chat
- * command abuse. This list is the sync route's allowlist so those never
- * land in the database.
- *
- * Matching is prefix-based (after normalizing away a leading "the " and
- * lowercasing) rather than exact-string, because the plugin sends both raw
- * RSProfile keys ("zulrah") and Adventure Log-derived variant labels
- * ("Theatre of Blood - Fastest Room (3 player)").
+ * Matching is exact, by owner decision. The set comes from the plugin's key
+ * builders and the production key list of 2026-12-06. Dropped variants of
+ * tracked bosses are logged; a new legitimate variant needs an entry here.
  */
-const TRACKED_BOSS_PREFIXES = [
+const BASE_BOSS_KEYS = [
   'alchemical hydra',
   'amoxliatl',
   'araxxor',
@@ -40,7 +26,6 @@ const TRACKED_BOSS_PREFIXES = [
   'royal titans',
   'shellbane gryphon',
   'theatre of blood',
-  'tzhaar-ket-rak',
   'tzhaar fight cave',
   'fight caves',
   'tztok-jad',
@@ -54,7 +39,48 @@ const TRACKED_BOSS_PREFIXES = [
   'tombs of amascut',
 ];
 
-const TIMED_DOOM_DELVE_PATTERN = /^doom of mokhaiotl - delve (?:[1-8]|8\+)$/;
+const trackedBossKeys = new Set(BASE_BOSS_KEYS);
+
+for (const ordinal of ['first', 'second', 'third', 'fourth', 'fifth', 'sixth']) {
+  trackedBossKeys.add(`tzhaar-ket-rak's ${ordinal} challenge`);
+}
+for (const boss of ['duke sucellus', 'leviathan', 'vardorvis', 'whisperer']) {
+  trackedBossKeys.add(`${boss} (awakened)`);
+}
+for (const delve of ['1', '2', '3', '4', '5', '6', '7', '8', '8+']) {
+  trackedBossKeys.add(`doom of mokhaiotl - delve ${delve}`);
+}
+for (const mode of ['', 'challenge mode - ']) {
+  for (const team of ['solo', ...Array.from({ length: 9 }, (_, i) => `${i + 2} players`), '11-15 players', '16-23 players', '24+ players']) {
+    trackedBossKeys.add(`chambers of xeric - ${mode}fastest overall (${team})`);
+  }
+}
+for (const mode of ['', 'entry', 'hard']) {
+  for (const record of ['overall', 'room']) {
+    for (let size = 1; size <= 5; size++) {
+      const prefix = mode ? `${mode} - ` : '';
+      const suffix = mode ? ` ${mode} mode` : '';
+      trackedBossKeys.add(`theatre of blood - ${prefix}fastest ${record} (${size} player${suffix})`);
+    }
+  }
+}
+trackedBossKeys.add('theatre of blood - fastest room (former)');
+trackedBossKeys.add('theatre of blood - fastest wave (former)');
+for (const mode of ['', 'entry - ', 'expert - ']) {
+  for (const record of ['overall', 'room']) {
+    for (const team of ['solo', ...Array.from({ length: 7 }, (_, i) => `${i + 2} player`)]) {
+      trackedBossKeys.add(`tombs of amascut - ${mode}fastest ${record} (${team})`);
+    }
+  }
+}
+for (const team of ['solo', '2 players', '3 players', '4 players', '5 players', '6+ players']) {
+  trackedBossKeys.add(`nightmare - fastest overall (${team})`);
+}
+
+export const TRACKED_BOSS_KEYS: ReadonlySet<string> = trackedBossKeys;
+const MIN_NORMAL_FLOAT32 = 1.1754943508222875e-38;
+const MAX_FLOAT32 = 3.4028234663852886e38;
+const MAX_BOSS_KEY_LENGTH = 128;
 
 function normalize(boss: string): string {
   const lower = boss.trim().toLowerCase();
@@ -62,9 +88,7 @@ function normalize(boss: string): string {
 }
 
 export function isTrackedBoss(boss: string): boolean {
-  const normalized = normalize(boss);
-  return TIMED_DOOM_DELVE_PATTERN.test(normalized)
-    || TRACKED_BOSS_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+  return TRACKED_BOSS_KEYS.has(normalize(boss));
 }
 
 /**
@@ -103,7 +127,7 @@ const MIN_REASONABLE_SECONDS_BY_BOSS = new Map<string, number>([
 ]);
 
 export function isReasonablePersonalBestTime(boss: string, timeSeconds: number): boolean {
-  if (!Number.isFinite(timeSeconds) || timeSeconds <= 0) {
+  if (!Number.isFinite(timeSeconds) || timeSeconds < MIN_NORMAL_FLOAT32 || timeSeconds > MAX_FLOAT32) {
     return false;
   }
   const minimum = MIN_REASONABLE_SECONDS_BY_BOSS.get(normalize(boss));
@@ -144,4 +168,39 @@ const NIGHTMARE_TEAM_SIZE_PATTERN = /^nightmare (solo|\d+ players|\d\+ players|\
 export function isRedundantDuplicateKey(boss: string): boolean {
   const normalized = normalize(boss);
   return REDUNDANT_BARE_MODE_KEYS.has(normalized) || NIGHTMARE_TEAM_SIZE_PATTERN.test(normalized);
+}
+
+
+export function trackedBaseName(boss: string): string | null {
+  const base = normalize(boss).split(/ - | \(/, 1)[0];
+  return TRACKED_BOSS_KEYS.has(base) ? base : null;
+}
+
+export function normalizePbEntries(entries: Array<[string, unknown]>) {
+  const pbsByBoss = new Map<string, number>();
+  const untrackedVariants = new Set<string>();
+  for (const [rawBoss, timeSeconds] of entries) {
+    if (rawBoss.length > MAX_BOSS_KEY_LENGTH || rawBoss.includes('\u0000')) {
+      continue;
+    }
+    const boss = rawBoss.trim().toLowerCase();
+    if (!boss || typeof timeSeconds !== 'number' || !isReasonablePersonalBestTime(boss, timeSeconds)) {
+      continue;
+    }
+    if (isRedundantDuplicateKey(boss)) {
+      continue;
+    }
+    if (!isTrackedBoss(boss)) {
+      if (trackedBaseName(boss) !== null) untrackedVariants.add(boss);
+      continue;
+    }
+
+    // Different raw keys can normalize to the same boss. Keep the fastest so
+    // one batched INSERT never attempts to affect the same conflict row twice.
+    const pendingTime = pbsByBoss.get(boss);
+    if (pendingTime === undefined || timeSeconds < pendingTime) {
+      pbsByBoss.set(boss, timeSeconds);
+    }
+  }
+  return { pbsByBoss, untrackedVariants: [...untrackedVariants] };
 }

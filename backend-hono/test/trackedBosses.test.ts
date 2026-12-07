@@ -1,8 +1,12 @@
+import productionKeys from './fixtures/production-tracked-boss-keys-2026-12-06.json';
 import { describe, expect, it } from 'vitest';
 import {
   isReasonablePersonalBestTime,
   isRedundantDuplicateKey,
   isTrackedBoss,
+  TRACKED_BOSS_KEYS,
+  trackedBaseName,
+  normalizePbEntries,
 } from '../src/lib/trackedBosses.js';
 
 describe('isTrackedBoss', () => {
@@ -14,8 +18,8 @@ describe('isTrackedBoss', () => {
 
   it('accepts Adventure Log-derived variant labels for tracked activities', () => {
     expect(isTrackedBoss('Theatre of Blood - Fastest Room (3 player)')).toBe(true);
-    expect(isTrackedBoss('tombs of amascut expert mode')).toBe(true);
-    expect(isTrackedBoss('chambers of xeric challenge mode')).toBe(true);
+    expect(isTrackedBoss('tombs of amascut expert mode')).toBe(false);
+    expect(isTrackedBoss('chambers of xeric challenge mode')).toBe(false);
   });
 
   it('rejects bosses with no official Jagex personal best', () => {
@@ -117,5 +121,63 @@ describe('isRedundantDuplicateKey', () => {
     expect(isRedundantDuplicateKey('chambers of xeric')).toBe(false);
     expect(isRedundantDuplicateKey('the nightmare')).toBe(false);
     expect(isRedundantDuplicateKey("phosani's nightmare")).toBe(false);
+  });
+});
+
+
+describe('sync input hardening', () => {
+  it.each([
+    'nexxx junk', 'leviathan123', 'mimicking', 'zulrah variant 0',
+    'theatre of blood hard mode solo', 'chambers of xeric 2 players',
+    'tombs of amascut - fastest overall (9 player)',
+    'theatre of blood - fastest overall (4 players)', 'nex - fastest room (99 players)',
+  ])('rejects junk or unlisted key %s', (boss) => {
+    expect(isTrackedBoss(boss)).toBe(false);
+  });
+
+  it.each(['The Gauntlet', 'the whisperer (awakened)',
+    'The Nightmare - Fastest Overall (6+ players)', "Tzhaar-Ket-Rak's Sixth Challenge"])(
+    'accepts legitimate key %s', (boss) => expect(isTrackedBoss(boss)).toBe(true),
+  );
+
+  it('preserves all 161 production keys with exactly 164 normalized keys', () => {
+    expect(TRACKED_BOSS_KEYS.size).toBe(164);
+    expect(productionKeys).toHaveLength(161);
+    for (const key of productionKeys) expect(isTrackedBoss(key), key).toBe(true);
+  });
+
+  it.each([
+    ['nex - fastest room (99 players)', 'nex'],
+    ['the nightmare - fastest overall (7 players)', 'nightmare'],
+    ['nexxx junk', null], ['chambers of xeric 2 players', null],
+  ])('finds the tracked base of %s', (key, base) => {
+    expect(trackedBaseName(key!)).toBe(base);
+  });
+
+  it.each([1e39, 3.5e38, 1e-40, -1, Infinity])('rejects out-of-range PB %s', (value) => {
+    expect(isReasonablePersonalBestTime('zulrah', value)).toBe(false);
+  });
+
+  it.each([3.4e38, 1.2e-38])('accepts normal float32 PB %s', (value) => {
+    expect(isReasonablePersonalBestTime('zulrah', value)).toBe(true);
+  });
+
+  it('normalizes mixed entries without coercion and warns only for eligible variants', () => {
+    const variant = 'nex - fastest room (99 players)';
+    const boundaryKey = 'x'.repeat(128);
+    const entries: Array<[string, unknown]> = [
+      ['vorkath', true], ['nex', [7]], ['mimic', '0x10'], ['araxxor', '80'],
+      ['amoxliatl', null], ['hespori', {}], ['leviathan', 1e39],
+      ['x'.repeat(129), 80], ['Vor\u0000kath', 70], [boundaryKey, 80],
+      ['Zulrah', 80], [variant, 60], [variant.toUpperCase(), 61], ['nexxx junk', 80],
+      ['nex - bad value', true], ['nex - overflow', 1e39],
+      ['nex - ' + 'x'.repeat(129), 80], ['nex - nul\u0000', 80],
+      ['tombs of amascut expert mode', 80], ['inferno', 12],
+    ];
+    const result = normalizePbEntries(entries);
+    expect([...result.pbsByBoss]).toEqual([['zulrah', 80]]);
+    expect(result.untrackedVariants).toEqual([variant]);
+    expect(trackedBaseName(boundaryKey)).toBeNull();
+    expect(result.untrackedVariants).not.toContain(boundaryKey);
   });
 });

@@ -48,7 +48,7 @@ const fixtures = [
       'tombs of amascut - fastest overall (solo)': 1524.2,
       'tombs of amascut - expert - fastest overall (solo)': 1812.7,
       'chambers of xeric - fastest overall (3 players)': 1248.9,
-      'theatre of blood - fastest overall (4 players)': 1121.5,
+      'theatre of blood - fastest overall (4 player)': 1121.5,
     },
   },
   {

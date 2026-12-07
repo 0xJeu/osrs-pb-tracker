@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import { app } from '../src/app.js';
 import { db } from '../src/db/client.js';
-import { players, syncAttempts } from '../src/db/schema.js';
+import { personalBests, players, syncAttempts } from '../src/db/schema.js';
 import {
   bossCacheTag,
   cacheTags,
@@ -674,5 +674,69 @@ describe('POST /api/sync', () => {
       expect(tags).toContain(profileBossExactCacheTag('zulrah'));
       expect(tags).toContain(profileBossBucketCacheTag('zulrah'));
     });
+  });
+});
+
+
+describe('sync junk input regression', () => {
+  const identity = { accountHash: 'hardening-account', displayName: 'Hardening Player', installSecret: 'hardening-secret-0001' };
+
+  it.each([false, true])('drops overflow for an existing player: %s', async (existing) => {
+    if (existing) expect((await syncRequest({ ...identity, pbs: { Zulrah: 81 } })).status).toBe(200);
+    const res = await syncRequest({ ...identity, pbs: { Zulrah: 80, Vorkath: 1e39 } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ received: 2, updated: 1 });
+    expect(await db.select({ boss: personalBests.boss, time: personalBests.timeSeconds }).from(personalBests))
+      .toEqual([{ boss: 'zulrah', time: 80 }]);
+  });
+
+  it('drops coercible non-number PBs', async () => {
+    const res = await syncRequest({ ...identity, pbs: { Zulrah: true, Vorkath: '0x10', Nex: [7] } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ updated: 0 });
+    expect(await db.select().from(personalBests)).toEqual([]);
+  });
+
+  it.each([
+    { 'nexxx junk': 80, Zulrah: 80 },
+    { ['x'.repeat(129)]: 80, ['Vor\u0000kath']: 70, Zulrah: 80 },
+  ])('stores only valid keys from %j', async (pbs) => {
+    expect((await syncRequest({ ...identity, pbs })).status).toBe(200);
+    expect(await db.select({ boss: personalBests.boss }).from(personalBests)).toEqual([{ boss: 'zulrah' }]);
+  });
+
+  it('warns for only the first five dropped tracked variants without credentials', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const pbs = { Zulrah: 80, ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`nex - fastest room (${i + 10} players)`, 60])) };
+      expect((await syncRequest({ ...identity, pbs })).status).toBe(200);
+      expect(warn).toHaveBeenCalledTimes(5);
+      for (const [index, call] of warn.mock.calls.entries()) {
+        expect(call).toEqual(['Dropped untracked variant of a tracked boss', {
+          displayName: identity.displayName, boss: `nex - fastest room (${index + 10} players)`,
+        }]);
+        expect(JSON.stringify(call)).not.toContain(identity.accountHash);
+        expect(JSON.stringify(call)).not.toContain(identity.installSecret);
+      }
+      expect(await db.select({ boss: personalBests.boss }).from(personalBests)).toEqual([{ boss: 'zulrah' }]);
+    } finally { warn.mockRestore(); }
+  });
+
+  it.each([
+    ['accountHash', 'x'.repeat(65)], ['displayName', 'x'.repeat(65)],
+    ['accountHash', 'A\u0000B'], ['displayName', 'A\u0000B'],
+    ['pbs', Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`junk${i}`, 80]))],
+  ])('rejects invalid request field %s', async (field, value) => {
+    const res = await syncRequest({ ...identity, pbs: {}, [field as string]: value });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain(field);
+    expect(await db.select().from(players)).toEqual([]);
+  });
+
+  it('accepts 64-character fields and exactly 500 keys', async () => {
+    const pbs = { Zulrah: 80, ...Object.fromEntries(Array.from({ length: 499 }, (_, i) => [`junk${i}`, 80])) };
+    const res = await syncRequest({ ...identity, accountHash: 'a'.repeat(64), displayName: 'd'.repeat(64), pbs });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ received: 500, updated: 1 });
   });
 });

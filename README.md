@@ -43,6 +43,7 @@ authentication — whoever syncs an account hash first "claims" it — but it
 stops anyone else from later overwriting an already-claimed account's data,
 and `/api/sync` also rate-limits per account hash (30 requests / 10 min) to
 blunt casual spam.
+Sync input limits are 64 characters each for accountHash and displayName (no NUL bytes), 500 PB keys, and 128 characters per boss key (no NUL bytes); invalid keys and non-number or out-of-range normal float32 PB values are dropped.
 
 ## 1. Run the backend + website
 
