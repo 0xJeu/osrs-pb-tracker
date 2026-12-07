@@ -15,7 +15,7 @@ public_players AS (
 ),
 ranked_pbs AS (
   SELECT player_id, boss, time_seconds, updated_at,
-    RANK() OVER (PARTITION BY boss ORDER BY time_seconds ASC)::integer AS rank
+    ROW_NUMBER() OVER (PARTITION BY boss ORDER BY time_seconds ASC, updated_at ASC, id ASC)::integer AS rank
   FROM personal_bests
 ),
 profiles AS (

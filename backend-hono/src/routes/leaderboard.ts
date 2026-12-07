@@ -36,7 +36,7 @@ leaderboard.get('/:boss', async (c) => {
     .from(personalBests)
     .innerJoin(players, eq(players.id, personalBests.playerId))
     .where(eq(personalBests.boss, boss))
-    .orderBy(asc(personalBests.timeSeconds));
+    .orderBy(asc(personalBests.timeSeconds), asc(personalBests.updatedAt), asc(personalBests.id));
 
   if (paged) {
     const [totalRow] = await db

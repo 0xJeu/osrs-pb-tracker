@@ -689,11 +689,11 @@ sync.post('/', async (c) => {
       })
     : null;
   const invalidationTags: string[] = [];
+  if (meaningfulChange) invalidationTags.push(cacheTags.recentSyncs);
 
   if (finalMetadataChanged) {
     invalidationTags.push(
       cacheTags.search,
-      cacheTags.recentSyncs,
       playerIdCacheTag(playerId),
       ...finalNamesToInvalidate.map(playerNameCacheTag)
     );
