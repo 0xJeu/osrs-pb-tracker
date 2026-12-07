@@ -121,6 +121,9 @@ playersRoute.get('/by-id/:id', async (c) => {
 
 playersRoute.get('/:name', async (c) => {
   const nameLower = c.req.param('name').trim().toLowerCase();
+  if (nameLower.includes('\u0000')) {
+    return c.json({ error: 'Name contains a NUL byte' }, 400);
+  }
   const snapshot = await readPrimaryPublicSnapshot();
   const snapshotIds = snapshot?.playerIdsByLookupName[nameLower];
   let snapshotHasBrokenReferences = false;
