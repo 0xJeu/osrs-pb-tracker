@@ -26,11 +26,7 @@ import {
   noteSuccessfulSyncReplay,
   rememberSuccessfulSync,
 } from '../lib/syncReplay.js';
-import {
-  isReasonablePersonalBestTime,
-  isRedundantDuplicateKey,
-  isTrackedBoss,
-} from '../lib/trackedBosses.js';
+import { normalizePbEntries } from '../lib/trackedBosses.js';
 import { getPublicReadModelConfig } from '../lib/public-read-model/config.js';
 import { publishPublicSnapshot } from '../lib/public-read-model/service.js';
 
@@ -382,28 +378,6 @@ export async function commitExistingAuthorizedSync(values: {
   };
 }
 
-export function normalizePbEntries(entries: Array<[string, unknown]>) {
-  const pbsByBoss = new Map<string, number>();
-  for (const [rawBoss, seconds] of entries) {
-    const boss = rawBoss.trim().toLowerCase();
-    const timeSeconds = Number(seconds);
-    if (!boss || !isReasonablePersonalBestTime(boss, timeSeconds)) {
-      continue;
-    }
-    if (!isTrackedBoss(boss) || isRedundantDuplicateKey(boss)) {
-      continue;
-    }
-
-    // Different raw keys can normalize to the same boss. Keep the fastest so
-    // one batched INSERT never attempts to affect the same conflict row twice.
-    const pendingTime = pbsByBoss.get(boss);
-    if (pendingTime === undefined || timeSeconds < pendingTime) {
-      pbsByBoss.set(boss, timeSeconds);
-    }
-  }
-  return pbsByBoss;
-}
-
 // Invariant: `updated_at` must only move on insert or a strictly faster time.
 // The frontend's "Recorded" column reads this column directly, so an equal
 // or slower resync must leave the existing row (including its timestamp)
@@ -472,6 +446,11 @@ async function findAlreadyKnownBosses(bossKeys: readonly string[]): Promise<Set<
   return new Set(rows.map((row) => row.boss));
 }
 
+const MAX_ACCOUNT_HASH_LENGTH = 64;
+const MAX_DISPLAY_NAME_LENGTH = 64;
+const MAX_PB_KEYS = 500;
+const MAX_VARIANT_WARNINGS = 5;
+
 sync.post('/', async (c) => {
   const body = (await c.req.json().catch(() => null)) as SyncBody | null;
   const accountHash = body?.accountHash;
@@ -492,9 +471,23 @@ sync.post('/', async (c) => {
     return c.json({ error: 'pbs must be an object of { bossName: seconds }' }, 400);
   }
 
-  const entries = Object.entries(pbs as Record<string, unknown>);
-  const pbsByBoss = normalizePbEntries(entries);
+  if (accountHash.length > MAX_ACCOUNT_HASH_LENGTH || accountHash.includes('\u0000')) {
+    return c.json({ error: `accountHash must be at most ${MAX_ACCOUNT_HASH_LENGTH} characters and contain no NUL bytes` }, 400);
+  }
+  if (displayName.length > MAX_DISPLAY_NAME_LENGTH || displayName.includes('\u0000')) {
+    return c.json({ error: `displayName must be at most ${MAX_DISPLAY_NAME_LENGTH} characters and contain no NUL bytes` }, 400);
+  }
+  if (Object.keys(pbs).length > MAX_PB_KEYS) {
+    return c.json({ error: `pbs must contain at most ${MAX_PB_KEYS} keys` }, 400);
+  }
+
   const secretHash = hashSecret(installSecret);
+  const entries = Object.entries(pbs as Record<string, unknown>);
+  const { pbsByBoss, untrackedVariants } = normalizePbEntries(entries);
+  for (const boss of untrackedVariants.slice(0, MAX_VARIANT_WARNINGS)) {
+    console.warn('Dropped untracked variant of a tracked boss', { displayName, boss });
+  }
+
   const replayKey = buildSyncReplayKey({
     accountHash,
     displayName,
