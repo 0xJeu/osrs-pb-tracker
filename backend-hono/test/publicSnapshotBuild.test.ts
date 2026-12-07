@@ -49,3 +49,21 @@ it('builds a complete rank- and historical-name-aware public snapshot', async ()
     expect.objectContaining({ boss: 'zulrah', rank: 2 }),
   ]);
 });
+
+it('ranks tied snapshot PBs by their exact leaderboard position', async () => {
+  const first = await insertTestPlayerWithPb({
+    boss: 'zulrah', timeSeconds: 60, displayName: 'First',
+    updatedAt: new Date('2026-07-01T00:00:00.000Z'),
+  });
+  const second = await insertTestPlayerWithPb({
+    boss: 'zulrah', timeSeconds: 60, displayName: 'Second',
+    updatedAt: new Date('2026-07-02T00:00:00.000Z'),
+  });
+  const snapshot = await buildPublicSnapshot();
+  expect(snapshot.profilesByPlayerId[String(first.id)].pbs).toEqual([
+    expect.objectContaining({ boss: 'zulrah', rank: 1 }),
+  ]);
+  expect(snapshot.profilesByPlayerId[String(second.id)].pbs).toEqual([
+    expect.objectContaining({ boss: 'zulrah', rank: 2 }),
+  ]);
+});

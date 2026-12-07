@@ -51,14 +51,14 @@ export async function insertTestPlayerWithPb(opts: {
     playerId: player.id,
     boss: opts.boss,
     timeSeconds: opts.timeSeconds,
-    updatedAt: new Date(),
+    updatedAt: opts.updatedAt ?? new Date(),
   });
 
   return player;
 }
 
 export async function insertManyTestPlayersWithPbs(
-  rows: Array<{ boss: string; timeSeconds: number; displayName: string; accountHash: string }>
+  rows: Array<{ boss: string; timeSeconds: number; displayName: string; accountHash: string; updatedAt?: Date }>
 ) {
   const insertedPlayers = await db
     .insert(players)
@@ -76,6 +76,6 @@ export async function insertManyTestPlayersWithPbs(
     playerId: playerIdByHash.get(row.accountHash)!,
     boss: row.boss,
     timeSeconds: row.timeSeconds,
-    updatedAt: new Date(),
+    updatedAt: row.updatedAt ?? new Date(),
   })));
 }

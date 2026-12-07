@@ -9,8 +9,8 @@ const leaderboardOverview = new Hono();
 
 leaderboardOverview.get('/', async (c) => {
   // DISTINCT ON (boss) with this ordering gives exactly one row per boss:
-  // the fastest time, tie-broken by display name so repeated requests with
-  // an identical tie are always byte-identical (cache-friendly, testable).
+  // the fastest time, tie-broken by earliest PB timestamp and then PB id
+  // so identical ties are stable across requests.
   const rows = await db
     .selectDistinctOn([personalBests.boss], {
       boss: personalBests.boss,
@@ -21,7 +21,7 @@ leaderboardOverview.get('/', async (c) => {
     .from(personalBests)
     .innerJoin(players, eq(players.id, personalBests.playerId))
     .where(inArray(personalBests.boss, [...CURATED_OVERVIEW_BOSSES]))
-    .orderBy(asc(personalBests.boss), asc(personalBests.timeSeconds), asc(players.displayNameLower));
+    .orderBy(asc(personalBests.boss), asc(personalBests.timeSeconds), asc(personalBests.updatedAt), asc(personalBests.id));
 
   const byBoss = new Map(rows.map((row) => [row.boss, row]));
   const overview = CURATED_OVERVIEW_BOSSES.map((boss) => {
