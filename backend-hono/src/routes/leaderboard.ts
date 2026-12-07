@@ -18,7 +18,7 @@ leaderboard.get('/:boss', async (c) => {
   const limit = Math.min(Number.isFinite(limitParam) && limitParam > 0 ? Math.floor(limitParam) : 25, 100);
   const offsetRaw = c.req.query('offset');
   const offsetParam = Number(offsetRaw);
-  let offset = Math.max(Number.isFinite(offsetParam) ? Math.floor(offsetParam) : 0, 0);
+  let offset = Math.min(Math.max(Number.isFinite(offsetParam) ? Math.floor(offsetParam) : 0, 0), Number.MAX_SAFE_INTEGER);
   const paged = offsetRaw !== undefined;
   const highlight = c.req.query('highlight')?.trim().toLowerCase() || undefined;
 
