@@ -475,7 +475,10 @@ async function findAlreadyKnownBosses(bossKeys: readonly string[]): Promise<Set<
 sync.post('/', async (c) => {
   const body = (await c.req.json().catch(() => null)) as SyncBody | null;
   const accountHash = body?.accountHash;
-  const displayName = body?.displayName;
+  // RuneLite's Player.getName() can carry chat icon tags (<img=N>) and NBSPs; store the plain RSN.
+  const displayName = typeof body?.displayName === 'string'
+    ? body.displayName.replace(/<[^>]*>/g, '').replace(/\u00a0/g, ' ').trim()
+    : body?.displayName;
   const installSecret = body?.installSecret;
   const pbs = body?.pbs;
 
