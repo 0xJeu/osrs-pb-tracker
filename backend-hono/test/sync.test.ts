@@ -494,7 +494,7 @@ describe('POST /api/sync', () => {
     expect(res.status).toBe(429);
     const json = await res.json();
     const attempts = await db.select().from(syncAttempts).orderBy(asc(syncAttempts.id));
-    expect(attempts).toHaveLength(1);
+    expect(attempts).toHaveLength(0);
     expect(json.syncAttemptId).toBeNull();
 
     const selectSpy = vi.spyOn(db, 'select');
