@@ -87,6 +87,24 @@ describe('POST /api/sync', () => {
     expect(json.syncAttemptId).toBe(attempt.id);
   });
 
+  it('strips in-game icon tags and non-breaking spaces from the display name', async () => {
+    const res = await syncRequest({
+      accountHash: 'tagged-acct',
+      displayName: '<img=103><img=91>Luq\u00a0Pvm',
+      installSecret: 'a'.repeat(20),
+      pbs: { Zulrah: 80 },
+    });
+    expect(res.status).toBe(200);
+    const lookup = await app.request('/api/players/Luq%20Pvm');
+    expect(lookup.status).toBe(200);
+    expect((await lookup.json()).displayName).toBe('Luq Pvm');
+  });
+
+  it('rejects a display name that is only tags', async () => {
+    const res = await syncRequest({ accountHash: '1', displayName: '<img=1>', installSecret: 'a'.repeat(20), pbs: {} });
+    expect(res.status).toBe(400);
+  });
+
   it('keeps an old display name searchable after an authorized name change', async () => {
     const secret = 'a'.repeat(20);
     await syncRequest({ accountHash: 'rename-acct', displayName: 'Old Name', installSecret: secret, pbs: { Zulrah: 80 } });
