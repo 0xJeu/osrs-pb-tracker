@@ -8,8 +8,15 @@ import { isTrackedBoss } from '../lib/trackedBosses.js';
 
 const search = new Hono();
 
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 search.get('/', async (c) => {
   const q = (c.req.query('q') ?? '').toLowerCase().trim();
+  if (q.includes('\u0000')) {
+    return c.json({ error: 'Query contains a NUL byte' }, 400);
+  }
   if (q.length < 2) {
     setSharedCache(c, cachePolicies.publicData, [cacheTags.search]);
     return c.json([]);
@@ -18,7 +25,7 @@ search.get('/', async (c) => {
   const rows = await db
     .select({ displayName: players.displayName })
     .from(players)
-    .where(like(players.displayNameLower, `%${q}%`))
+    .where(like(players.displayNameLower, `%${escapeLike(q)}%`))
     .orderBy(players.displayNameLower)
     .limit(10);
 
@@ -28,6 +35,9 @@ search.get('/', async (c) => {
 
 search.get('/all', async (c) => {
   const q = (c.req.query('q') ?? '').toLowerCase().trim();
+  if (q.includes('\u0000')) {
+    return c.json({ error: 'Query contains a NUL byte' }, 400);
+  }
   if (!q) {
     setSharedCache(c, cachePolicies.publicData, [cacheTags.search]);
     return c.json([]);
@@ -38,22 +48,22 @@ search.get('/all', async (c) => {
     db
       .select({ value: players.displayName })
       .from(players)
-      .where(like(players.displayNameLower, `%${q}%`))
+      .where(like(players.displayNameLower, `%${escapeLike(q)}%`))
       .orderBy(asc(players.displayNameLower))
       .limit(8),
     db
       .select({ value: players.displayName })
       .from(playerNameHistory)
       .innerJoin(players, eq(players.id, playerNameHistory.playerId))
-      .where(like(playerNameHistory.displayNameLower, `%${q}%`))
+      .where(like(playerNameHistory.displayNameLower, `%${escapeLike(q)}%`))
       .orderBy(asc(players.displayNameLower))
       .limit(8),
     db
       .selectDistinct({ value: personalBests.boss })
       .from(personalBests)
       .where(bossAliasTarget
-        ? or(like(personalBests.boss, `%${q}%`), like(personalBests.boss, `%${bossAliasTarget}%`))
-        : like(personalBests.boss, `%${q}%`))
+        ? or(like(personalBests.boss, `%${escapeLike(q)}%`), like(personalBests.boss, `%${escapeLike(bossAliasTarget)}%`))
+        : like(personalBests.boss, `%${escapeLike(q)}%`))
       .orderBy(asc(personalBests.boss))
       // Over-fetch before applying the legacy-row allowlist below, while
       // keeping broad one-character searches bounded.
