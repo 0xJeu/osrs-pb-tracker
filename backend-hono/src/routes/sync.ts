@@ -503,11 +503,11 @@ sync.post('/', async (c) => {
   });
   const cachedDenial = await readCachedSyncDenial(replayKey);
   if (cachedDenial) {
-    if (isRateLimited(`sync:${accountHash}:${secretHash}`)) {
-      return c.json({ error: 'Too many sync requests for this account, slow down.', syncAttemptId: null }, 429);
-    }
     if (clientIp && isRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
       return c.json({ error: 'Too many sync requests from this network, slow down.', syncAttemptId: null }, 429);
+    }
+    if (isRateLimited(`sync:${accountHash}:${secretHash}`)) {
+      return c.json({ error: 'Too many sync requests for this account, slow down.', syncAttemptId: null }, 429);
     }
     return c.json(cachedDenial, 409);
   }
@@ -529,14 +529,14 @@ sync.post('/', async (c) => {
     });
   }
 
+  if (clientIp && isRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
+    return c.json({ error: 'Too many sync requests from this network, slow down.', syncAttemptId: null }, 429);
+  }
+
   if (isRateLimited(`sync:${accountHash}:${secretHash}`)) {
     // Do not query or write Neon while shedding load. Vercel request logs
     // retain the 429 count without turning rejected traffic into DB traffic.
     return c.json({ error: 'Too many sync requests for this account, slow down.', syncAttemptId: null }, 429);
-  }
-
-  if (clientIp && isRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
-    return c.json({ error: 'Too many sync requests from this network, slow down.', syncAttemptId: null }, 429);
   }
 
   const denialGeneration = await beginNegativeCacheFill('sync-denial');

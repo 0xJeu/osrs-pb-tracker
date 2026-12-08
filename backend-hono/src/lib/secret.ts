@@ -34,6 +34,7 @@ export function isRateLimited(key: string, nowMs: number = Date.now(), limit = R
     }
   }
   recent.push(nowMs);
+  syncRequestTimestamps.delete(key);
   syncRequestTimestamps.set(key, recent.slice(-(limit + 1)));
   return recent.length > limit;
 }
