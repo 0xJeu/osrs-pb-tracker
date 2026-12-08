@@ -72,4 +72,16 @@ describe('bounded limiter memory', () => {
     for (let i = 0; i < 120; i += 1) expect(isRateLimited('custom', 1_000_000, 120)).toBe(false);
     expect(isRateLimited('custom', 1_000_000, 120)).toBe(true);
   });
+
+  it('evicts the least recently used key while retaining an active bucket', () => {
+    resetRateLimiter();
+    const now = 1_000_000;
+    for (let i = 0; i < 10_000; i += 1) isRateLimited(`lru-${i}`, now);
+    for (let i = 1; i < 30; i += 1) isRateLimited('lru-0', now);
+    isRateLimited('lru-new', now);
+    expect(isRateLimited('lru-0', now)).toBe(true);
+    for (let i = 0; i < 29; i += 1) expect(isRateLimited('lru-1', now)).toBe(false);
+    expect(rateLimiterKeyCount()).toBe(10_000);
+  });
+
 });

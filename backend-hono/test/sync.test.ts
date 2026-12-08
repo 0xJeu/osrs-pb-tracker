@@ -10,7 +10,7 @@ import {
   profileBossBucketCacheTag,
   profileBossExactCacheTag,
 } from '../src/lib/cache.js';
-import { resetRateLimiter } from '../src/lib/secret.js';
+import { isRateLimited, rateLimiterKeyCount, resetRateLimiter } from '../src/lib/secret.js';
 import { resetSyncReplayCache } from '../src/lib/syncReplay.js';
 import { pruneExpiredSyncAttempts, upsertPbs } from '../src/routes/sync.js';
 import { truncateAll } from './helpers.js';
@@ -450,6 +450,32 @@ describe('POST /api/sync', () => {
     selectSpy.mockRestore();
     expect((await syncRequest(body(120), { 'x-forwarded-for': '198.51.100.7' })).status).toBe(200);
     expect((await syncRequest(body(121), { 'x-vercel-forwarded-for': '203.0.113.9', 'x-forwarded-for': '198.51.100.8' })).status).toBe(429);
+  }, 120_000);
+
+  it('does not add keys or reset an exhausted IP bucket during a credential flood', async () => {
+    const ip = '203.0.113.40';
+    for (let i = 0; i < 120; i += 1) isRateLimited(`sync-ip:${ip}`, undefined, 120);
+    const keyCount = rateLimiterKeyCount();
+    const selectSpy = vi.spyOn(db, 'select');
+    try {
+      for (let i = 0; i < 10_500; i += 1) {
+        const res = await syncRequest({
+          accountHash: `ip-flood-${i}`,
+          displayName: 'Synthetic Flood',
+          installSecret: `synthetic-flood-secret-${i}`,
+          pbs: { Zulrah: 80 },
+        }, { 'x-forwarded-for': ip });
+        expect(res.status).toBe(429);
+        expect(await res.json()).toEqual({
+          error: 'Too many sync requests from this network, slow down.',
+          syncAttemptId: null,
+        });
+        expect(rateLimiterKeyCount()).toBe(keyCount);
+      }
+      expect(selectSpy).not.toHaveBeenCalled();
+    } finally {
+      selectSpy.mockRestore();
+    }
   }, 120_000);
 
   it('counts credential denials toward the IP cap', async () => {
