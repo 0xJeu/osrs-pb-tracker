@@ -10,7 +10,7 @@ import {
   profileBossBucketCacheTag,
   profileBossExactCacheTag,
 } from '../src/lib/cache.js';
-import { resetRateLimiter } from '../src/lib/secret.js';
+import { isRateLimited, rateLimiterKeyCount, resetRateLimiter } from '../src/lib/secret.js';
 import { resetSyncReplayCache } from '../src/lib/syncReplay.js';
 import { pruneExpiredSyncAttempts, upsertPbs } from '../src/routes/sync.js';
 import { truncateAll } from './helpers.js';
@@ -27,10 +27,10 @@ vi.mock('@vercel/functions', async (importOriginal) => {
   };
 });
 
-function syncRequest(body: unknown) {
+function syncRequest(body: unknown, headers: Record<string, string> = {}) {
   return app.request('/api/sync', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -406,6 +406,101 @@ describe('POST /api/sync', () => {
     expect(json.syncAttemptId).toBe(attempts[1].id);
   });
 
+  it('does not let a wrong secret burn the victim quota', async () => {
+    const victim = { accountHash: 'victim-acct', displayName: 'Synthetic Victim', installSecret: 'v'.repeat(20), pbs: { Zulrah: 80 } };
+    expect((await syncRequest(victim)).status).toBe(200);
+    let attack;
+    for (let i = 0; i < 31; i += 1) {
+      attack = await syncRequest({ ...victim, installSecret: 'attacker-secret-0001', pbs: { Zulrah: 70 } });
+    }
+    expect(attack?.status).toBe(429);
+    const res = await syncRequest({ ...victim, pbs: { Zulrah: 79 } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ updated: 1 });
+  }, 120_000);
+
+  it.each([{}, { 'not a boss': 5 }])('defers a new player with no eligible PBs: %j', async (pbs) => {
+    const body = { accountHash: 'empty-first', displayName: 'Synthetic Empty', installSecret: 'e'.repeat(20), pbs };
+    const res = await syncRequest(body);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, playerId: null, received: Object.keys(pbs).length, updated: 0, syncAttemptId: null });
+    expect(await db.select().from(players)).toHaveLength(0);
+    expect(await db.select().from(syncAttempts)).toHaveLength(0);
+    const created = await syncRequest({ ...body, pbs: { Zulrah: 80 } });
+    expect(created.status).toBe(200);
+    const json = await created.json();
+    expect(json).toMatchObject({ playerId: expect.any(Number), updated: 1 });
+    const existing = await syncRequest({ ...body, pbs: { 'not a boss': 5 } });
+    expect(existing.status).toBe(200);
+    expect(await existing.json()).toMatchObject({ playerId: json.playerId });
+  });
+
+  it('caps one IP, honors header priority, and leaves another IP available', async () => {
+    const body = (i: number) => ({ accountHash: `ip-limit-${i}`, displayName: `Synthetic IP ${i}`, installSecret: 'i'.repeat(20), pbs: { Zulrah: 80 } });
+    for (let i = 0; i < 120; i += 1) {
+      expect((await syncRequest(body(i), { 'x-forwarded-for': '203.0.113.9' })).status).toBe(200);
+    }
+    const selectSpy = vi.spyOn(db, 'select');
+    const res = await syncRequest(body(120), { 'x-forwarded-for': '203.0.113.9' });
+    expect(res.status).toBe(429);
+    const json = await res.json();
+    expect(json.error).not.toContain('for this account');
+    expect(json.syncAttemptId).toBeNull();
+    expect(selectSpy).not.toHaveBeenCalled();
+    selectSpy.mockRestore();
+    expect((await syncRequest(body(120), { 'x-forwarded-for': '198.51.100.7' })).status).toBe(200);
+    expect((await syncRequest(body(121), { 'x-vercel-forwarded-for': '203.0.113.9', 'x-forwarded-for': '198.51.100.8' })).status).toBe(429);
+  }, 120_000);
+
+  it('does not add keys or reset an exhausted IP bucket during a credential flood', async () => {
+    const ip = '203.0.113.40';
+    for (let i = 0; i < 120; i += 1) isRateLimited(`sync-ip:${ip}`, undefined, 120);
+    const keyCount = rateLimiterKeyCount();
+    const selectSpy = vi.spyOn(db, 'select');
+    try {
+      for (let i = 0; i < 10_500; i += 1) {
+        const res = await syncRequest({
+          accountHash: `ip-flood-${i}`,
+          displayName: 'Synthetic Flood',
+          installSecret: `synthetic-flood-secret-${i}`,
+          pbs: { Zulrah: 80 },
+        }, { 'x-forwarded-for': ip });
+        expect(res.status).toBe(429);
+        expect(await res.json()).toEqual({
+          error: 'Too many sync requests from this network, slow down.',
+          syncAttemptId: null,
+        });
+        expect(rateLimiterKeyCount()).toBe(keyCount);
+      }
+      expect(selectSpy).not.toHaveBeenCalled();
+    } finally {
+      selectSpy.mockRestore();
+    }
+  }, 120_000);
+
+  it('counts credential denials toward the IP cap', async () => {
+    const victim = { accountHash: 'ip409-victim', displayName: 'Synthetic Denial', installSecret: 'v'.repeat(20), pbs: { Zulrah: 80 } };
+    expect((await syncRequest(victim)).status).toBe(200);
+    const headers = { 'x-forwarded-for': '203.0.113.20' };
+    expect((await syncRequest({ ...victim, installSecret: 'wrong-secret-00001' }, headers)).status).toBe(409);
+    for (let i = 0; i < 119; i += 1) {
+      expect((await syncRequest({ ...victim, accountHash: `ip409-${i}`, displayName: `Synthetic Denial ${i}` }, headers)).status).toBe(200);
+    }
+    expect((await syncRequest({ ...victim, accountHash: 'ip409-over' }, headers)).status).toBe(429);
+  }, 120_000);
+
+  it('allows two accounts on one IP', async () => {
+    for (let i = 0; i < 6; i += 1) {
+      expect((await syncRequest({ accountHash: `shared-ip-${i % 2}`, displayName: `Synthetic Shared ${i % 2}`, installSecret: 's'.repeat(20), pbs: { Zulrah: 80 - i } }, { 'x-forwarded-for': '203.0.113.30' })).status).toBe(200);
+    }
+  });
+
+  it('fails open without a forwarding header or with an empty header', async () => {
+    for (let i = 0; i < 122; i += 1) {
+      expect((await syncRequest({ accountHash: `no-ip-${i}`, displayName: `Synthetic No IP ${i}`, installSecret: 'n'.repeat(20), pbs: { Zulrah: 80 } }, i === 121 ? { 'x-forwarded-for': '' } : {})).status).toBe(200);
+    }
+  }, 120_000);
+
   it('rate-limits after too many requests for the same account', async () => {
     const secret = 'a'.repeat(20);
     for (let i = 0; i < 30; i += 1) {
@@ -425,7 +520,7 @@ describe('POST /api/sync', () => {
     expect(res.status).toBe(429);
     const json = await res.json();
     const attempts = await db.select().from(syncAttempts).orderBy(asc(syncAttempts.id));
-    expect(attempts).toHaveLength(1);
+    expect(attempts).toHaveLength(0);
     expect(json.syncAttemptId).toBeNull();
 
     const selectSpy = vi.spyOn(db, 'select');

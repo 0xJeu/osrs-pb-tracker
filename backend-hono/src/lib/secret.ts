@@ -11,17 +11,36 @@ export function hashSecret(secret: string): string {
 
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
+const MAX_TRACKED_KEYS = 10_000;
 const syncRequestTimestamps = new Map<string, number[]>();
 
 // nowMs is injectable so tests can simulate the window passing without
 // real sleeps.
-export function isRateLimited(key: string, nowMs: number = Date.now()): boolean {
+export function isRateLimited(key: string, nowMs: number = Date.now(), limit = RATE_LIMIT_MAX_REQUESTS): boolean {
   const recent = (syncRequestTimestamps.get(key) ?? []).filter(
     (t) => nowMs - t < RATE_LIMIT_WINDOW_MS
   );
+  if (recent.length === 0) {
+    syncRequestTimestamps.delete(key);
+  }
+  if (!syncRequestTimestamps.has(key) && syncRequestTimestamps.size >= MAX_TRACKED_KEYS) {
+    for (const [trackedKey, timestamps] of syncRequestTimestamps) {
+      if (nowMs - timestamps[timestamps.length - 1] >= RATE_LIMIT_WINDOW_MS) {
+        syncRequestTimestamps.delete(trackedKey);
+      }
+    }
+    while (syncRequestTimestamps.size >= MAX_TRACKED_KEYS) {
+      syncRequestTimestamps.delete(syncRequestTimestamps.keys().next().value!);
+    }
+  }
   recent.push(nowMs);
-  syncRequestTimestamps.set(key, recent);
-  return recent.length > RATE_LIMIT_MAX_REQUESTS;
+  syncRequestTimestamps.delete(key);
+  syncRequestTimestamps.set(key, recent.slice(-(limit + 1)));
+  return recent.length > limit;
+}
+
+export function rateLimiterKeyCount(): number {
+  return syncRequestTimestamps.size;
 }
 
 export function resetRateLimiter(): void {
