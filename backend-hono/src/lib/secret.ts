@@ -9,8 +9,8 @@ export function hashSecret(secret: string): string {
   return createHash('sha256').update(secret).digest('hex');
 }
 
-const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const RATE_LIMIT_MAX_REQUESTS = 30;
+export const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+export const RATE_LIMIT_MAX_REQUESTS = 30;
 const MAX_TRACKED_KEYS = 10_000;
 const syncRequestTimestamps = new Map<string, number[]>();
 

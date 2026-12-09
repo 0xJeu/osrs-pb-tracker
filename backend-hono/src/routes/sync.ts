@@ -15,7 +15,8 @@ import {
   profileBossBucketCacheTag,
   profileBossExactCacheTag,
 } from '../lib/cache.js';
-import { hashSecret, isRateLimited } from '../lib/secret.js';
+import { hashSecret } from '../lib/secret.js';
+import { isSharedRateLimited } from '../lib/sharedRateLimit.js';
 import {
   captureInstallRecoveryCandidate,
   RecoveryCandidateLimitError,
@@ -503,10 +504,10 @@ sync.post('/', async (c) => {
   });
   const cachedDenial = await readCachedSyncDenial(replayKey);
   if (cachedDenial) {
-    if (clientIp && isRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
+    if (clientIp && await isSharedRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
       return c.json({ error: 'Too many sync requests from this network, slow down.', syncAttemptId: null }, 429);
     }
-    if (isRateLimited(`sync:${accountHash}:${secretHash}`)) {
+    if (await isSharedRateLimited(`sync:${accountHash}:${secretHash}`)) {
       return c.json({ error: 'Too many sync requests for this account, slow down.', syncAttemptId: null }, 429);
     }
     return c.json(cachedDenial, 409);
@@ -529,11 +530,11 @@ sync.post('/', async (c) => {
     });
   }
 
-  if (clientIp && isRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
+  if (clientIp && await isSharedRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
     return c.json({ error: 'Too many sync requests from this network, slow down.', syncAttemptId: null }, 429);
   }
 
-  if (isRateLimited(`sync:${accountHash}:${secretHash}`)) {
+  if (await isSharedRateLimited(`sync:${accountHash}:${secretHash}`)) {
     // Do not query or write Neon while shedding load. Vercel request logs
     // retain the 429 count without turning rejected traffic into DB traffic.
     return c.json({ error: 'Too many sync requests for this account, slow down.', syncAttemptId: null }, 429);
