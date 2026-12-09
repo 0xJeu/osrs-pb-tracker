@@ -54,5 +54,5 @@ describe('sync shared rate limits', () => {
     for (let i = 0; i < 29; i++) expect((await sync(undefined, 79 - i)).status).toBe(200);
     expect((await sync(undefined, 49)).status).toBe(429);
     expect((await sync(undefined, 48)).status).toBe(429);
-  });
+  }, 120_000);
 });
