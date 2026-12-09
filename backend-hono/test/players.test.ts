@@ -6,6 +6,15 @@ import { resetProfileBucketFallbackMetric } from '../src/lib/cache.js';
 import { insertTestPlayerWithPb } from './helpers.js';
 
 describe('GET /api/players/:name', () => {
+  it.each(['/api/players/ab%00', '/api/players/%00'])('rejects NUL bytes without shared caching: %s', async (url) => {
+    const response = await app.request(url);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: expect.any(String) });
+    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(response.headers.get('cdn-cache-control')).toBeNull();
+    expect(response.headers.get('vercel-cache-tag')).toBeNull();
+  });
+
   it('ranks tied PBs by their exact leaderboard position', async () => {
   const first = await insertTestPlayerWithPb({
     boss: 'zulrah', timeSeconds: 60, displayName: 'First',

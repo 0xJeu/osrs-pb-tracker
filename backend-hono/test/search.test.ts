@@ -72,4 +72,43 @@ describe('GET /api/search', () => {
       { type: 'player', value: 'Course Fan' },
     ]);
   });
+
+  it('treats underscores as literal characters in player search', async () => {
+    await insertTestPlayerWithPb({ boss: 'zulrah', timeSeconds: 80, displayName: 'Blitzen' });
+    await insertTestPlayerWithPb({ boss: 'zulrah', timeSeconds: 80, displayName: 'Snake__Case' });
+    const res = await app.request('/api/search?q=__');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(['Snake__Case']);
+  });
+
+  it('treats percent signs as literal characters in universal search', async () => {
+    await insertTestPlayerWithPb({ boss: 'zulrah', timeSeconds: 80, displayName: 'Blitzen' });
+    await insertTestPlayerWithPb({ boss: 'zulrah', timeSeconds: 80, displayName: '50% Off' });
+    const res = await app.request('/api/search/all?q=%25');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ type: 'player', value: '50% Off' }]);
+  });
+
+  it('treats backslashes as literal characters in universal search', async () => {
+    await insertTestPlayerWithPb({ boss: 'zulrah', timeSeconds: 80, displayName: 'Blitzen' });
+    await insertTestPlayerWithPb({ boss: 'zulrah', timeSeconds: 80, displayName: 'Back\\Slash' });
+    const res = await app.request('/api/search/all?q=%5C');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ type: 'player', value: 'Back\\Slash' }]);
+  });
+
+  it.each([
+    '/api/search?q=ab%00',
+    '/api/search/all?q=ab%00',
+    '/api/search/all?q=%00',
+    '/api/search?q=%00',
+  ])('rejects NUL bytes without shared caching: %s', async (url) => {
+    const res = await app.request(url);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.any(String) });
+    expect(res.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(res.headers.get('cdn-cache-control')).toBeNull();
+    expect(res.headers.get('vercel-cache-tag')).toBeNull();
+  });
+
 });

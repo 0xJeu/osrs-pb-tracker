@@ -39,6 +39,18 @@ beforeEach(() => {
 });
 
 describe('public snapshot routes', () => {
+  it('rejects NUL bytes before reading the snapshot without shared caching', async () => {
+    readPrimaryPublicSnapshot.mockClear();
+    const response = await app.request('/api/players/ab%00');
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: expect.any(String) });
+    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(response.headers.get('cdn-cache-control')).toBeNull();
+    expect(response.headers.get('vercel-cache-tag')).toBeNull();
+    expect(readPrimaryPublicSnapshot).not.toHaveBeenCalled();
+    expect(schedulePublicSnapshotRepair).not.toHaveBeenCalled();
+  });
+
   it('serves player name and historic-name lookups without database fixtures', async () => {
     for (const name of ['blitzen', 'old%20blitzen']) {
       const response = await app.request(`/api/players/${name}`);

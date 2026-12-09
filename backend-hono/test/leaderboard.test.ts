@@ -131,4 +131,17 @@ describe('GET /api/leaderboard/:boss', () => {
     const json = (await res.json()) as Array<{ displayName: string }>;
     expect(json.map((row) => row.displayName)).toEqual(['Blitzen']);
   });
+
+  it.each(['1e21', '1e19', '9223372036854775807'])(
+    'clamps oversized offset %s to the largest safe integer',
+    async (offset) => {
+      await insertTestPlayerWithPb({ boss: 'vorkath', timeSeconds: 80, displayName: 'Blitzen' });
+      const res = await app.request(`/api/leaderboard/vorkath?limit=25&offset=${offset}`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        rows: [], total: 1, limit: 25, offset: 9007199254740991,
+      });
+    }
+  );
+
 });

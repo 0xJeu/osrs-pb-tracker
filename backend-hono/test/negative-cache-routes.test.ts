@@ -21,6 +21,19 @@ function forbidDatabase() {
   return () => { expect(select).not.toHaveBeenCalled(); expect(transaction).not.toHaveBeenCalled(); expect(insert).not.toHaveBeenCalled(); };
 }
 describe('negative request fast paths', () => {
+  it('rejects NUL bytes before negative-cache lookup without shared caching or Neon calls', async () => {
+    vi.mocked(readNegativeCache).mockClear().mockResolvedValue(true);
+    const assertNoDatabase = forbidDatabase();
+    const response = await app.request('/api/players/ab%00');
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: expect.any(String) });
+    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(response.headers.get('cdn-cache-control')).toBeNull();
+    expect(response.headers.get('vercel-cache-tag')).toBeNull();
+    expect(readNegativeCache).not.toHaveBeenCalled();
+    assertNoDatabase();
+  });
+
   it.each(['RECOVERY_PENDING', 'RECOVERY_CONTESTED', 'RECOVERY_REJECTED'])('serves %s with zero Neon calls', async (code) => {
     vi.mocked(readCachedSyncDenial).mockResolvedValue({
       error: 'Installation is not authorized', code, recoveryId: 12,

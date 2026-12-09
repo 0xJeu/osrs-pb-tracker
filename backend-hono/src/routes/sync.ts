@@ -96,7 +96,7 @@ async function recordSyncAttempt(values: {
   }
 }
 
-async function resolvePlayer(accountHash: string, displayName: string, secretHash: string) {
+async function resolvePlayer(accountHash: string, displayName: string, secretHash: string, eligibleCount: number) {
   const displayNameLower = displayName.toLowerCase();
   const existingRows = await db
     .select({
@@ -111,6 +111,7 @@ async function resolvePlayer(accountHash: string, displayName: string, secretHas
   const existing = existingRows[0];
 
   if (!existing) {
+    if (eligibleCount === 0) return null;
     // The account row and its first authorized install are claimed in one
     // transaction. If two first-ever syncs race, only the secret that won the
     // account insert is seeded; the loser is handled as an unknown candidate.
@@ -484,6 +485,9 @@ sync.post('/', async (c) => {
     return c.json({ error: `pbs must contain at most ${MAX_PB_KEYS} keys` }, 400);
   }
 
+  const platformIdentity = c.req.header('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+  const localIdentity = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  const clientIp = platformIdentity || localIdentity || null;
   const secretHash = hashSecret(installSecret);
   const entries = Object.entries(pbs as Record<string, unknown>);
   const { pbsByBoss, untrackedVariants } = normalizePbEntries(entries);
@@ -499,7 +503,10 @@ sync.post('/', async (c) => {
   });
   const cachedDenial = await readCachedSyncDenial(replayKey);
   if (cachedDenial) {
-    if (isRateLimited(accountHash)) {
+    if (clientIp && isRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
+      return c.json({ error: 'Too many sync requests from this network, slow down.', syncAttemptId: null }, 429);
+    }
+    if (isRateLimited(`sync:${accountHash}:${secretHash}`)) {
       return c.json({ error: 'Too many sync requests for this account, slow down.', syncAttemptId: null }, 429);
     }
     return c.json(cachedDenial, 409);
@@ -522,7 +529,11 @@ sync.post('/', async (c) => {
     });
   }
 
-  if (isRateLimited(accountHash)) {
+  if (clientIp && isRateLimited(`sync-ip:${clientIp}`, undefined, 120)) {
+    return c.json({ error: 'Too many sync requests from this network, slow down.', syncAttemptId: null }, 429);
+  }
+
+  if (isRateLimited(`sync:${accountHash}:${secretHash}`)) {
     // Do not query or write Neon while shedding load. Vercel request logs
     // retain the 429 count without turning rejected traffic into DB traffic.
     return c.json({ error: 'Too many sync requests for this account, slow down.', syncAttemptId: null }, 429);
@@ -538,6 +549,11 @@ sync.post('/', async (c) => {
     return c.json(payload, 409);
   }
 
+  const resolved = await resolvePlayer(accountHash, displayName, secretHash, pbsByBoss.size);
+  if (!resolved) {
+    return c.json({ ok: true, playerId: null, received: entries.length, updated: 0, syncAttemptId: null });
+  }
+
   const {
     playerId,
     authorized,
@@ -546,7 +562,7 @@ sync.post('/', async (c) => {
     bindingStatus,
     incumbentSecretHash,
     namesToInvalidate,
-  } = await resolvePlayer(accountHash, displayName, secretHash);
+  } = resolved;
 
   if (!authorized) {
     if (bindingStatus === 'revoked') {
