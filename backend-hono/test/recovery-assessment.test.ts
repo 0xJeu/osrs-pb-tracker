@@ -44,7 +44,55 @@ describe('install recovery assessment', () => {
     );
 
     expect(assessment.recommendation.action).toBe('verify_then_promote');
-    expect(assessment.recommendation.tone).toBe('positive');
+    expect(assessment.recommendation.tone).toBe('caution');
+    expect(assessment.lane).toBe('easy');
+    expect(assessment.continuity.level).toBe('strong');
+  });
+
+  it('copied public profile gets no green advice', () => {
+    const assessment = assessInstallRecovery({
+      ...base,
+      status: 'pending',
+      attemptCount: 3,
+      equalCount: 2,
+      improvedCount: 0,
+      newCount: 0,
+      slowerCount: 0,
+      missingCount: 0,
+      eligibleCount: 2,
+    }, null);
+
+    expect(assessment.lane).toBe('easy');
+    expect(assessment.continuity.level).toBe('strong');
+    expect(assessment.recommendation).toMatchObject({
+      action: 'verify_then_promote',
+      tone: 'caution',
+      title: 'Verify through a trusted channel before promoting',
+    });
+    expect(assessment.recommendation.detail).toMatch(/public/);
+    expect(assessment.recommendation.detail).toMatch(/copied/);
+  });
+
+  it('no assessment cites support context or gives green advice', () => {
+    for (const status of ['pending', 'contested', 'invalidation_pending', 'invalidation_failed', 'rejected']) {
+      for (const attemptCount of [1, 3]) {
+        const assessment = assessInstallRecovery({
+          ...base,
+          status,
+          attemptCount,
+          equalCount: 2,
+          improvedCount: 0,
+          newCount: 0,
+          slowerCount: 0,
+          missingCount: 0,
+          eligibleCount: 2,
+        }, null);
+
+        expect(assessment.recommendation.tone).not.toBe('positive');
+        expect(JSON.stringify(assessment)).not.toContain('support context');
+        expect(JSON.stringify(assessment)).not.toContain('Promotion is reasonable');
+      }
+    }
   });
 
   it('never recommends promotion for a contested credential', () => {

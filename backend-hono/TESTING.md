@@ -26,6 +26,10 @@ against the canonical player, and the response includes a non-secret recovery
 ID. The canonical install credential and PB rows remain unchanged until an
 operator explicitly promotes the candidate.
 
+`recovery:<id>` support messages are unauthenticated: anyone can post one, and
+the admin card shows only messages sent at or after the candidate was first seen.
+Matching PBs never produce a green recommendation because stored PBs are public.
+
 Run the focused end-to-end integration coverage against the destructive test
 branch:
 

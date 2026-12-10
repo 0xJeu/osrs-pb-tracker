@@ -90,6 +90,10 @@ describe('recovery admin', () => {
     expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
     expect(html).toContain('PB Tracker Admin');
+    expect(html).toContain('Unauthenticated messages citing this recovery ID');
+    expect(html).toContain('not sent by the candidate installation');
+    expect(html).not.toContain('Unverified player support messages');
+    expect(html).not.toContain('Use these for context only');
     expect(html).toContain('PB Tracker admin login');
     expect(html).toContain('role="tablist"');
     expect(html).toContain('Install recovery');
@@ -333,6 +337,41 @@ describe('recovery admin', () => {
     expect(serialized).not.toContain('Digest');
     expect(serialized).not.toContain(hashSecret(incumbentSecret));
     expect(serialized).not.toContain(hashSecret(candidateSecret));
+  });
+
+  it('hides pre-seeded support messages from the candidate but keeps them in feedback', async () => {
+    const recoveryId = await createCandidate();
+    const [candidate] = await db.select({ firstSeenAt: installRecoveryCandidates.firstSeenAt })
+      .from(installRecoveryCandidates)
+      .where(eq(installRecoveryCandidates.id, recoveryId));
+    const earlier = new Date(candidate.firstSeenAt.getTime() - 60_000);
+    const later = new Date(candidate.firstSeenAt.getTime() + 60_000);
+    await db.insert(feedback).values([
+      { message: 'Pre-seeded message.', context: `recovery:${recoveryId}`, createdAt: earlier },
+      { message: 'Later message.', context: `recovery:${recoveryId}`, createdAt: later },
+    ]);
+    const { cookie } = await login();
+    const response = await app.request(`/api/admin/recovery/candidates?id=${recoveryId}`, {
+      headers: sessionHeaders(cookie),
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.candidates).toHaveLength(1);
+    expect(body.candidates[0].supportMessages).toEqual([
+      { message: 'Later message.', createdAt: later.toISOString() },
+    ]);
+
+    const feedbackResponse = await app.request('/api/admin/recovery/feedback', {
+      headers: sessionHeaders(cookie),
+    });
+    expect(feedbackResponse.status).toBe(200);
+    const feedbackBody = await feedbackResponse.json();
+    expect(feedbackBody.feedback).toHaveLength(2);
+    expect(feedbackBody.feedback).toEqual([
+      expect.objectContaining({ message: 'Later message.', createdAt: later.toISOString() }),
+      expect.objectContaining({ message: 'Pre-seeded message.', createdAt: earlier.toISOString() }),
+    ]);
   });
 
   it('looks up an exact recovery ID regardless of the current status filter', async () => {
