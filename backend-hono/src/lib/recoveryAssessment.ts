@@ -150,7 +150,7 @@ export function assessInstallRecovery(
       action: 'do_not_promote',
       tone: 'danger',
       title: 'Do not promote',
-      detail: 'Review the support context. If this exact candidate is verified, resolve the contest first; that rejects competing unknown candidates but does not authorize an installation. Review again before a separate authorization.',
+      detail: 'Support messages are unauthenticated and are not proof of ownership. If this exact candidate is verified through a trusted channel, resolve the contest first; that rejects competing unknown candidates but does not authorize an installation. Review again before a separate authorization.',
     };
   } else if (candidate.status === 'promoted') {
     recommendation = {
@@ -173,16 +173,16 @@ export function assessInstallRecovery(
       title: 'Verify the reinstall or wait for another observation',
       detail:
         continuity === 'strong'
-          ? 'PB continuity is strong, but this credential has only appeared once. Promote only if the reinstall is expected from support context; otherwise wait for another natural sync.'
+          ? 'PB continuity is strong, but this credential has only appeared once. Stored PBs are public and can be copied. Wait for another natural sync, or confirm the reinstall through a trusted channel before promoting.'
           : 'One request with limited continuity is not enough evidence. Investigate before making a credential decision.',
     };
   } else if (continuity === 'strong') {
     recommendation = {
       action: 'verify_then_promote',
-      tone: 'positive',
-      title: 'Promotion is reasonable after contextual verification',
+      tone: 'caution',
+      title: 'Verify through a trusted channel before promoting',
       detail:
-        'The same candidate has returned and PB continuity is strong. Confirm the player is expected to have reinstalled or moved devices before promoting.',
+        'The same candidate has returned and its PBs match the stored profile. Stored PBs are public and can be copied, so a match is not proof of ownership. Confirm the reinstall or device move through a trusted channel before promoting.',
     };
   } else {
     recommendation = {

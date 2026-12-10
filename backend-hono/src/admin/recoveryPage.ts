@@ -289,11 +289,11 @@ export function recoveryAdminPage(nonce: string) {
       return list;
     }
 
-    function supportList(entries) {
+    function supportList(candidateId, entries) {
       const section = document.createElement('section');
       section.className = 'support';
-      section.append(textElement('h3', 'Unverified player support messages'));
-      section.append(textElement('p', 'Use these for context only. A message and recovery ID are not proof of account ownership.', 'subtle'));
+      section.append(textElement('h3', 'Unauthenticated messages citing this recovery ID'));
+      section.append(textElement('p', 'Anyone who knows recovery ID #' + candidateId + ' can post here. These messages are not sent by the candidate installation and are not proof of identity or ownership.', 'subtle'));
       for (const entry of entries) {
         const wrapper = document.createElement('div');
         wrapper.className = 'support-entry';
@@ -530,7 +530,7 @@ export function recoveryAdminPage(nonce: string) {
         textElement('p', 'Safety limitation: ' + assessment.limitation, 'limitation'),
         textElement('h3', 'Evidence details', 'metrics-title'),
         metrics,
-        ...(candidate.supportMessages.length ? [supportList(candidate.supportMessages)] : []),
+        ...(candidate.supportMessages.length ? [supportList(candidate.id, candidate.supportMessages)] : []),
         actions,
         installationList(candidate)
       );
