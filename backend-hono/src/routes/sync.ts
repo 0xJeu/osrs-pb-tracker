@@ -602,7 +602,14 @@ sync.post('/', async (c) => {
     } catch (error) {
       // Recovery support must not turn a safe credential rejection into a 500.
       // Keep this credential- and payload-free for retained server logs.
-      if (!(error instanceof RecoveryCandidateLimitError)) {
+      if (error instanceof RecoveryCandidateLimitError) {
+        // Every recovery slot for this credential epoch is taken, so this
+        // install was refused without a candidate. Log it so an operator can
+        // spot slot flooding and reject junk candidates to free slots.
+        console.warn('Recovery candidate limit reached; install refused without a candidate', {
+          playerId,
+        });
+      } else {
         console.error('Failed to capture install recovery candidate', {
           playerId,
           error: error instanceof Error ? error.message : 'unknown error',
