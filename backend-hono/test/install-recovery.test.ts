@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import { app } from '../src/app.js';
 import { db } from '../src/db/client.js';
@@ -168,12 +168,24 @@ describe('install credential recovery', () => {
     for (const character of ['b', 'c', 'd', 'e', 'f']) {
       expect((await syncRequest(character.repeat(20), { Zulrah: 75 })).status).toBe(409);
     }
-    const capped = await syncRequest('g'.repeat(20), { Zulrah: 74 });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const capped = await syncRequest('g'.repeat(20), { Zulrah: 74 });
 
-    expect(await capped.json()).toMatchObject({
-      code: 'INSTALL_SECRET_MISMATCH',
-      recoveryId: null,
-    });
+      expect(await capped.json()).toMatchObject({
+        code: 'INSTALL_SECRET_MISMATCH',
+        recoveryId: null,
+      });
+      expect(warn).toHaveBeenCalledWith(
+        'Recovery candidate limit reached; install refused without a candidate',
+        { playerId: expect.any(Number) }
+      );
+      const logged = JSON.stringify(warn.mock.calls);
+      expect(logged).not.toContain('g'.repeat(20));
+      expect(logged).not.toContain(hashSecret('g'.repeat(20)));
+    } finally {
+      warn.mockRestore();
+    }
     expect(await db.select().from(installRecoveryCandidates)).toHaveLength(5);
   });
 
