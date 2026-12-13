@@ -23,6 +23,7 @@ import {
 } from '../lib/installRecovery.js';
 import {
   buildSyncReplayKey,
+  invalidatePlayerSyncReplay,
   getSuccessfulSyncReplay,
   noteSuccessfulSyncReplay,
   rememberSuccessfulSync,
@@ -30,10 +31,18 @@ import {
 import { normalizePbEntries } from '../lib/trackedBosses.js';
 import { getPublicReadModelConfig } from '../lib/public-read-model/config.js';
 import { publishPublicSnapshot } from '../lib/public-read-model/service.js';
+import { commitClanSync } from '../lib/clanSync.js';
+import { scheduleClanDrain } from '../lib/clanDelivery.js';
 
-const sync = new Hono();
+const sync = new Hono<{ Variables: { reachedDatabase: boolean } }>();
+sync.use('*', async (c, next) => {
+  await next();
+  if (c.get('reachedDatabase')) scheduleClanDrain(new Date());
+});
 
 interface SyncBody {
+  clanCode?: unknown;
+  legacyClanUrl?: unknown;
   accountHash?: unknown;
   displayName?: unknown;
   installSecret?: unknown;
@@ -319,7 +328,7 @@ export async function commitExistingAuthorizedSync(values: {
     ),
     txn(
       `WITH current AS MATERIALIZED (
-         SELECT player.id, player.display_name_lower
+         SELECT player.id, player.display_name, player.display_name_lower
          FROM players AS player
          JOIN player_install_credentials AS credential
            ON credential.player_id = player.id
@@ -331,7 +340,7 @@ export async function commitExistingAuthorizedSync(values: {
        SET display_name = $3, display_name_lower = $4, updated_at = NOW()
        FROM current
        WHERE players.id = current.id
-       RETURNING current.display_name_lower AS old_display_name_lower`,
+       RETURNING current.display_name AS old_name, current.display_name_lower AS old_display_name_lower`,
       [values.playerId, values.secretHash, values.displayName, values.displayNameLower]
     ),
     txn(
@@ -366,6 +375,7 @@ export async function commitExistingAuthorizedSync(values: {
 
   return {
     authorized: lockedRows.length > 0,
+    previousName: renamedRows.length ? String(renamedRows[0].old_name) : null,
     metadataChanged: renamedRows.length > 0,
     namesToInvalidate:
       renamedRows.length === 0
@@ -501,6 +511,8 @@ sync.post('/', async (c) => {
     displayName,
     secretHash,
     entries,
+    clanCode: body?.clanCode,
+    legacyClanUrl: body?.legacyClanUrl,
   });
   const cachedDenial = await readCachedSyncDenial(replayKey);
   if (cachedDenial) {
@@ -514,6 +526,7 @@ sync.post('/', async (c) => {
   }
   const replay = await getSuccessfulSyncReplay(replayKey);
 
+  if (replay) c.set('reachedDatabase', true);
   if (replay && await isSuccessfulSyncReplayAuthorized({
     accountHash,
     playerId: replay.playerId,
@@ -550,6 +563,7 @@ sync.post('/', async (c) => {
     return c.json(payload, 409);
   }
 
+  c.set('reachedDatabase', true);
   const resolved = await resolvePlayer(accountHash, displayName, secretHash, pbsByBoss.size);
   if (!resolved) {
     return c.json({ ok: true, playerId: null, received: entries.length, updated: 0, syncAttemptId: null });
@@ -654,6 +668,7 @@ sync.post('/', async (c) => {
   const committed = created
     ? {
         authorized: true,
+        previousName: null,
         metadataChanged,
         namesToInvalidate,
         ...(await upsertPbs(playerId, pbsByBoss)),
@@ -695,6 +710,22 @@ sync.post('/', async (c) => {
   const finalNamesToInvalidate = created ? namesToInvalidate : committed.namesToInvalidate;
   const { insertedBosses, improvedBosses } = committed;
   const changedBosses = [...insertedBosses, ...improvedBosses];
+  const hasChoice = process.env.CLAN_FORWARDING_ENABLED === 'true' &&
+    (body?.clanCode !== undefined || body?.legacyClanUrl !== undefined);
+  let clan;
+  if (hasChoice) {
+    try {
+      clan = await commitClanSync({
+        playerId, displayName, previousName: committed.previousName,
+        changes: Object.fromEntries(changedBosses.map(boss => [boss, pbsByBoss.get(boss)!])),
+        clanCode: body?.clanCode, legacyClanUrl: body?.legacyClanUrl,
+      }, new Date());
+      // A -> B -> A with identical PBs must apply the last choice too.
+      await invalidatePlayerSyncReplay(playerId);
+    } catch {
+      console.warn('Clan sync failed after authorized PB commit');
+    }
+  }
   const globallyNewBosses = new Set(insertedBosses.filter((boss) => !alreadyKnownBosses.has(boss)));
   const meaningfulChange = created || finalMetadataChanged || changedBosses.length > 0;
   if (created || finalMetadataChanged) await invalidateNegativeCache('player-missing');
@@ -765,7 +796,7 @@ sync.post('/', async (c) => {
       result: snapshotPublishResult,
     });
   }
-  await rememberSuccessfulSync(replayKey, {
+  if (!hasChoice || clan) await rememberSuccessfulSync(replayKey, {
     playerId,
     received: entries.length,
   });
@@ -774,6 +805,7 @@ sync.post('/', async (c) => {
     ok: true,
     playerId,
     received: entries.length,
+    ...(clan && { clan }),
     updated: changedBosses.length,
     syncAttemptId,
   });

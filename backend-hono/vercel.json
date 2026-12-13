@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [{"path": "/api/internal/clan-deliveries/drain", "schedule": "17 6 * * *"}],
   "framework": null,
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }]
 }
