@@ -175,3 +175,12 @@ recent-sync, and stats handlers against that dataset without starting a server.
 Do not point the deployed production backend at either branch. Production
 continues to use the generic `npm run db:migrate` command during deployment;
 the guarded commands above are only for test and staging.
+
+## Vercel deployment shape
+
+Vercel counts each file under `api/` as a Serverless Function unless its name or a
+parent folder starts with `_`. The Hobby plan allows 12 per deployment, and
+`exceeded_serverless_functions_per_deployment` blocked PR #73. Keep `api/index.ts`
+as the only function. `vercel.json` rewrites every `/api/*` path to it to prevent
+platform 404s on nested paths like `/api/search/all`. Add routes in `src/app.ts`
+and prefix shared helpers in `api/` with `_`. See `test/vercel-functions.test.ts`.
