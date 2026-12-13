@@ -20,9 +20,8 @@ export async function commitClanSync(input: ClanSync, now: Date) {
 
   // Serialize explicit choices per player. The second statement gets a fresh
   // snapshot after the lock. Its writes and outbox entries commit together.
-  const [, [result]] = await db.$client.transaction(tx => [
-    tx('SELECT id FROM players WHERE id = $1 FOR UPDATE', [playerId]),
-    tx(`
+  const explicit = clanCode !== undefined || legacyClanUrl !== undefined;
+  const statement = `
       WITH current_member AS (
         SELECT m.clan_id, c.slug, c.name
         FROM clan_memberships m JOIN clans c ON c.id = m.clan_id
@@ -69,7 +68,8 @@ export async function commitClanSync(input: ClanSync, now: Date) {
         SELECT boss, time_seconds, to_char(updated_at AT TIME ZONE 'UTC',
           'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded FROM personal_bests WHERE player_id = $1
       ), existing AS (
-        SELECT id FROM decision WHERE outcome = 'member' AND id = old_id
+        SELECT clan_id AS id FROM current_member
+        WHERE NOT EXISTS (SELECT 1 FROM departed)
       ), events (id, clan_id, kind, detail) AS (
         SELECT $6::uuid, clan_id, 'member.left', jsonb_build_object('reason', left_reason) FROM departed
         UNION ALL
@@ -90,15 +90,25 @@ export async function commitClanSync(input: ClanSync, now: Date) {
           CASE WHEN c.webhook_url IS NULL THEN 'stored' ELSE 'pending' END,
           CASE WHEN c.webhook_url IS NOT NULL THEN $5::timestamptz END
         FROM events e JOIN clans c ON c.id = e.clan_id WHERE c.status = 'active'
+        RETURNING status
       )
-      SELECT * FROM decision
-    `, [playerId, code, url, choice, now, randomUUID(), randomUUID(), randomUUID(),
-      JSON.stringify(changes), randomUUID(), previousName, JSON.stringify({ player: { id: playerId, displayName } })]),
-  ]);
+      SELECT decision.*, EXISTS (SELECT 1 FROM queued WHERE status = 'pending') AS pending FROM decision
+    `;
+  const params = [playerId, code, url, choice, now, randomUUID(), randomUUID(), randomUUID(),
+      JSON.stringify(changes), randomUUID(), previousName, JSON.stringify({ player: { id: playerId, displayName } })];
+  // Old clients cannot change membership. Lock only the indexed active row.
+  const [result] = explicit
+    ? (await db.$client.transaction(tx => [
+        tx('SELECT id FROM players WHERE id = $1 FOR UPDATE', [playerId]),
+        tx(statement, params),
+      ]))[1]
+    : await db.$client(statement, params);
+  const pending = Boolean(result.pending);
+  if (!explicit) return { pending };
   const status = String(result.outcome);
-  if (status === 'none') return { status };
+  if (status === 'none') return { pending, response: { status } };
   if (status === 'member') {
-    return { status, clan: { slug: result.slug, name: result.name }, code: displayCode(result.code) };
+    return { pending, response: { status, clan: { slug: result.slug, name: result.name }, code: displayCode(result.code) } };
   }
-  return { status, currentClan: result.prior };
+  return { pending, response: { status, currentClan: result.prior } };
 }

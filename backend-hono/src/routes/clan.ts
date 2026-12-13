@@ -133,7 +133,7 @@ api.post('/events/redeliver', authenticate(6), async (c) => {
       order by seq limit 500 for update
     ), requeued as (
       update clan_events e set status = 'pending', attempt_count = 0, next_attempt_at = ${now},
-        dead_lettered_at = null, locked_until = null
+        locked_until = null
       from batch where e.seq = batch.seq and e.clan_id = ${id} returning e.seq
     )
     update clans set consecutive_failures = 0, retry_after = null, updated_at = ${now}

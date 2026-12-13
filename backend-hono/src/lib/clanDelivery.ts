@@ -1,5 +1,5 @@
 import { db } from '../db/client.js';
-import { expiryMs, nextDeliveryState } from './clanState.js';
+import { expiryCutoff, nextDeliveryState } from './clanState.js';
 import { sendWebhook, signingSecret, signWebhook, type DeliveryResult, type Lookup } from './clanTransport.js';
 
 type Event = { seq: number | string; id: string; type: string; occurredAt: Date | string; data: unknown };
@@ -35,12 +35,19 @@ export function resetClanDelivery() {
   warned = false;
 }
 
-async function maintain(now: Date, signal: AbortSignal) {
+async function maintain(now: Date, signal: AbortSignal, background: boolean) {
+  // Explicit redelivery retains dead_lettered_at through the first new attempt.
+  // Its delivery window starts at requeue, without changing the envelope.
+  const cutoff = expiryCutoff(now);
+  // Null retention cutoffs disable both deletes on background drains.
+  const eventCutoff = background ? null : new Date(+now - 30 * 86400_000);
+  const membershipCutoff = background ? null : new Date(+now - 90 * 86400_000);
   const [counts] = await db.$client(`
     WITH expired AS (
       UPDATE clan_events SET status = 'dead_letter', dead_lettered_at = $1, last_error = 'expired',
         locked_until = NULL, next_attempt_at = NULL
-      WHERE status IN ('pending', 'in_flight') AND occurred_at <= $2 AND occurred_at > $3
+      WHERE status IN ('pending', 'in_flight') AND occurred_at <= $2 AND ($3::timestamptz IS NULL OR occurred_at > $3)
+        AND (dead_lettered_at IS NULL OR next_attempt_at <= $2)
       RETURNING 1
     ), events AS (
       DELETE FROM clan_events WHERE occurred_at <= $3 RETURNING status
@@ -50,7 +57,7 @@ async function maintain(now: Date, signal: AbortSignal) {
     SELECT (SELECT count(*) FROM expired) +
            (SELECT count(*) FROM events WHERE status IN ('pending', 'in_flight')) AS expired,
            (SELECT count(*) FROM events) + (SELECT count(*) FROM memberships) AS pruned
-  `, [now, new Date(+now - expiryMs), new Date(+now - 30 * 86400_000), new Date(+now - 90 * 86400_000)],
+  `, [now, cutoff, eventCutoff, membershipCutoff],
   { fetchOptions: { signal } });
   return { expired: Number(counts.expired), pruned: Number(counts.pruned) };
 }
@@ -66,6 +73,7 @@ async function claim(now: Date, probes: number[], signal: AbortSignal): Promise<
       SELECT e.seq FROM clan_events e JOIN clans c ON c.id = e.clan_id
       WHERE ((e.status = 'pending' AND e.next_attempt_at <= $1)
          OR (e.status = 'in_flight' AND e.locked_until < $1))
+        AND (e.occurred_at > $4 OR (e.dead_lettered_at IS NOT NULL AND e.next_attempt_at > $4))
         AND c.status = 'active' AND c.webhook_url IS NOT NULL
         AND (c.retry_after IS NULL OR c.retry_after <= $1)
         AND NOT (c.id = ANY($3::int[]))
@@ -78,7 +86,7 @@ async function claim(now: Date, probes: number[], signal: AbortSignal): Promise<
     RETURNING work.seq, work.id, work.type, work.occurred_at AS "occurredAt", work.data,
       work.attempt_count, work.locked_until, work.clan_id, owner.slug, owner.webhook_url,
       owner.signing_secret_version, owner.consecutive_failures
-  `, [now, new Date(+now + 30_000), probes], { fetchOptions: { signal } });
+  `, [now, new Date(+now + 30_000), probes, expiryCutoff(now)], { fetchOptions: { signal } });
   return row as Claim | undefined;
 }
 
@@ -137,7 +145,7 @@ export async function drainClans(now: Date, options: Options = {}) {
   const signal = AbortSignal.timeout(budget);
   const probes: number[] = [];
   try {
-    if (!options.background) Object.assign(totals, await maintain(now, signal));
+    Object.assign(totals, await maintain(now, signal, !!options.background));
     for (let i = 0; i < (options.background ? 5 : 50) && !signal.aborted; i++) {
       const row = await claim(now, probes, signal);
       const remaining = Math.floor(deadline - performance.now());

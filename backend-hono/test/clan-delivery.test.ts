@@ -135,14 +135,19 @@ it('dead-letters the eighth failure and redelivers the same id with a fresh time
   expect(valid(calls[8], clan.signingSecret, row.nextAttemptAt!)).toBe(true);
 }, 30000);
 
-it('expires pending events at exactly 72 hours only on the maintenance path', async () => {
+it('expires before background delivery at 72 hours but allows explicit redelivery', async () => {
   const clan = await createClan('abc', url);
   const id = await queue(clan.id);
-  await db.update(clans).set({ status: 'suspended' }).where(eq(clans.id, clan.id));
-  expect((await drainClans(new Date(+now + 71 * hour))).expired).toBe(0);
-  expect((await drainClans(new Date(+now + 72 * hour), { background: true })).expired).toBe(0);
-  expect((await drainClans(new Date(+now + 72 * hour))).expired).toBe(1);
-  expect(await event(id)).toMatchObject({ status: 'dead_letter', lastError: 'expired' });
+  const at = new Date(+now + 72 * hour);
+  await db.update(clanEvents).set({ nextAttemptAt: at });
+  expect((await drainClans(new Date(+at - 1), { background: true })).expired).toBe(0);
+  expect((await drainClans(at, { background: true })).expired).toBe(1);
+  expect(calls).toEqual([]);
+  expect(await event(id)).toMatchObject({ status: 'dead_letter', lastError: 'expired', attemptCount: 0 });
+  await clanRequest(clan.apiKey, '/events/redeliver', 'POST', { eventIds: [id] });
+  const retry = (await event(id)).nextAttemptAt!;
+  expect((await drainClans(new Date(Math.max(+retry, +at)), { background: true })).delivered).toBe(1);
+  expect(calls.map(call => call.id)).toEqual([id]);
 }, 15000);
 
 it('does not follow a redirect', async () => {

@@ -1,8 +1,12 @@
 const retryMinutes = [1, 5, 30, 120, 360, 720, 1440];
 export const expiryMs = 72 * 3600_000;
 
+export function expiryCutoff(now: Date) {
+  return new Date(+now - expiryMs);
+}
+
 export function isExpired(occurredAt: Date, now: Date) {
-  return now.getTime() - occurredAt.getTime() >= expiryMs;
+  return occurredAt <= expiryCutoff(now);
 }
 
 export function nextDeliveryState(input: {

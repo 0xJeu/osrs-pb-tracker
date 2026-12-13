@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { config } from 'dotenv';
 import { resolveDatabaseUrl } from '../src/db/connection.js';
-import { assertDatabaseTarget } from '../src/db/targetGuard.js';
+import { assertDatabaseTarget, PlaceholderDatabaseError } from '../src/db/targetGuard.js';
 import { displayCode, generateCode, normalizeLegacyUrl } from '../src/lib/clanCode.js';
 import { signingSecret, validateWebhookUrl } from '../src/lib/clanTransport.js';
 import { hashSecret } from '../src/lib/secret.js';
@@ -170,7 +170,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(await runClanCommand(process.argv.slice(3), new Date()));
   } catch (error) {
     // Driver exceptions can contain query arguments or environment details.
-    console.error(error instanceof UsageError ? error.message : 'Clan command failed. Check target, signing key and arguments.');
+    console.error(error instanceof UsageError || error instanceof PlaceholderDatabaseError
+      ? error.message : 'Clan command failed. Check target, signing key and arguments.');
     process.exitCode = 1;
   }
 }

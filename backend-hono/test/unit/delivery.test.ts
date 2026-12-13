@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { verifyPbTrackerWebhook } from '../../scripts/fake-clan-receiver.js';
-import { isExpired, nextDeliveryState } from '../../src/lib/clanState.js';
+import { expiryCutoff, isExpired, nextDeliveryState } from '../../src/lib/clanState.js';
 import {
   blockedAddress, sendWebhook, signingSecret, signWebhook, validateWebhookUrl, webhookTarget,
 } from '../../src/lib/clanTransport.js';
@@ -63,6 +63,7 @@ it('allows HTTP only for explicit loopback in local development, including at se
 
 it('rejects internal ranges and mapped addresses, including mixed DNS results', async () => {
   for (const ip of ['10.0.0.1', '100.64.0.1', '169.254.169.254', '127.0.0.1', '::1', 'fd00::1',
+    '::10.0.0.5', '::ffff:ffff', '2002:0a00:0005::1', '2002:ffff::1',
     '::ffff:192.168.1.1', '64:ff9b::1', 'fe80::1', '::']) expect(blockedAddress(ip), ip).toBe(true);
   expect(blockedAddress('8.8.8.8')).toBe(false);
   expect(blockedAddress('2606:4700::1111')).toBe(false);
@@ -89,4 +90,11 @@ it('jitter affects the event but not the breaker, which caps at a day and clears
   expect(step(4, 0, 'success').clan).toEqual({ consecutiveFailures: 0, retryAfter: null });
   expect(isExpired(now, new Date((72 * 60 - 1) * 60000))).toBe(false);
   expect(isExpired(now, new Date(72 * 3600000))).toBe(true);
+});
+
+it('uses an inclusive 72-hour cutoff before background claims', () => {
+  const now = new Date('2026-12-13T18:04:05.123Z');
+  expect(expiryCutoff(now)).toEqual(new Date('2026-12-10T18:04:05.123Z'));
+  expect(isExpired(new Date(+expiryCutoff(now) + 1), now)).toBe(false);
+  expect(isExpired(expiryCutoff(now), now)).toBe(true);
 });

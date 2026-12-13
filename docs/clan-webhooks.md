@@ -39,9 +39,15 @@ handing out the code.
 A player can share with one clan at a time. Clearing the code or entering a
 valid code for a different clan ends sharing on the next authorized sync.
 Use the same setting on every installation. The latest explicit valid choice
-wins. A typo leaves the existing membership in place. A retired code keeps
+wins. A typo, an unrecognized or retired code, or an older plugin that
+omits clan fields leaves sharing in place. Your clan still receives new or
+faster PBs and name changes on authorized syncs. A retired code keeps
 current members but cannot admit new ones. If you remove a member through the
 API, their code cannot re-enroll them and you receive no departure event.
+
+Suspension pauses delivery and event creation. Membership remains in place.
+After the suspension ends, reconcile with `GET /api/clan/v1/members`.
+Changes during suspension never appear in the event log or as catch-up events.
 
 ## Request and event format
 
@@ -154,8 +160,8 @@ single space in the body matters.
    2 hours, 6 hours, 12 hours and 24 hours, each with up to 10% variation.
    Delivery pauses for the whole clan while the endpoint is failing. One
    probe tests recovery. Quiet periods can delay attempts until a later
-   sync or the daily delivery check.
-2. After eight failed attempts, or when the daily check finds an outstanding
+   sync that queues a webhook, a test or redelivery request, or the daily check.
+2. After eight failed attempts, or when any delivery check finds an outstanding
    event at least 72 hours old, its status becomes `dead_letter`. Fix your
    receiver and check `GET /api/clan/v1/me` for delivery health.
 3. Recover from the 30-day log with `GET /api/clan/v1/events?after=1041`.

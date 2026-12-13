@@ -86,7 +86,10 @@ it('keeps existing consent on every failed admission while accepting improvement
       .toEqual({ status, currentClan: null });
   }
   expect(await memberships()).toMatchObject([{ clanId: a.id, status: 'active' }]);
-  expect(await events()).toHaveLength(1);
+  const updates = (await events()).slice(1);
+  expect(updates.map(e => e.data)).toMatchObject([99, 98, 97, 96, 95, 94].map(timeSeconds =>
+    ({ pbs: [{ boss: 'vorkath', timeSeconds }] })));
+  expect(updates.every(e => e.clanId === a.id && e.type === 'pb.updated')).toBe(true);
 }, 60000);
 
 it('grandfathers retired codes and preserves suspended and removed decisions', async () => {
@@ -156,3 +159,24 @@ it('ships dark and isolates clan write failures from successful PB commits', asy
   expect(warn).toHaveBeenCalledWith('Clan sync failed after authorized PB commit');
   expect((await share('', { pbs: { vorkath: 60 } })).clan.status).toBe('none');
 }, 20000);
+
+it('forwards old-client changes, pauses without catch-up and skips pull-only drains', async () => {
+  const a = await createClan('alpha');
+  await share(a.code);
+  const update = (time: number) => share(undefined, { displayName: 'Older', pbs: { vorkath: time } });
+  expect(await update(65)).not.toHaveProperty('clan');
+  expect(await events()).toMatchObject([
+    { type: 'member.joined' },
+    { type: 'pb.updated', data: { pbs: [{ timeSeconds: 65 }] } },
+    { type: 'member.renamed', data: { previousDisplayName: 'Test Clan' } },
+  ]);
+  await db.update(clans).set({ status: 'suspended' });
+  await update(64);
+  expect((await share(a.code, { displayName: 'Older', pbs: { vorkath: 63 } })).clan.status).toBe('clan_unavailable');
+  await db.update(clans).set({ status: 'active' });
+  await update(63);
+  expect(await events()).toHaveLength(3);
+  expect(delivery.scheduleClanDrain).not.toHaveBeenCalled();
+  expect(await (await clanRequest(a.apiKey, '/members')).json())
+    .toMatchObject({ members: [{ pbs: [{ timeSeconds: 63 }] }] });
+}, 30000);

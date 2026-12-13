@@ -34,10 +34,10 @@ import { publishPublicSnapshot } from '../lib/public-read-model/service.js';
 import { commitClanSync } from '../lib/clanSync.js';
 import { scheduleClanDrain } from '../lib/clanDelivery.js';
 
-const sync = new Hono<{ Variables: { reachedDatabase: boolean } }>();
+const sync = new Hono<{ Variables: { pendingWebhook: boolean } }>();
 sync.use('*', async (c, next) => {
   await next();
-  if (c.get('reachedDatabase')) scheduleClanDrain(new Date());
+  if (c.get('pendingWebhook')) scheduleClanDrain(new Date());
 });
 
 interface SyncBody {
@@ -526,7 +526,6 @@ sync.post('/', async (c) => {
   }
   const replay = await getSuccessfulSyncReplay(replayKey);
 
-  if (replay) c.set('reachedDatabase', true);
   if (replay && await isSuccessfulSyncReplayAuthorized({
     accountHash,
     playerId: replay.playerId,
@@ -563,7 +562,6 @@ sync.post('/', async (c) => {
     return c.json(payload, 409);
   }
 
-  c.set('reachedDatabase', true);
   const resolved = await resolvePlayer(accountHash, displayName, secretHash, pbsByBoss.size);
   if (!resolved) {
     return c.json({ ok: true, playerId: null, received: entries.length, updated: 0, syncAttemptId: null });
@@ -710,18 +708,21 @@ sync.post('/', async (c) => {
   const finalNamesToInvalidate = created ? namesToInvalidate : committed.namesToInvalidate;
   const { insertedBosses, improvedBosses } = committed;
   const changedBosses = [...insertedBosses, ...improvedBosses];
-  const hasChoice = process.env.CLAN_FORWARDING_ENABLED === 'true' &&
-    (body?.clanCode !== undefined || body?.legacyClanUrl !== undefined);
+  const enabled = process.env.CLAN_FORWARDING_ENABLED === 'true';
+  const hasChoice = enabled && (body?.clanCode !== undefined || body?.legacyClanUrl !== undefined);
+  const memberChange = !created && (changedBosses.length > 0 || committed.previousName !== null);
   let clan;
-  if (hasChoice) {
+  if (hasChoice || (enabled && memberChange)) {
     try {
-      clan = await commitClanSync({
+      const result = await commitClanSync({
         playerId, displayName, previousName: committed.previousName,
         changes: Object.fromEntries(changedBosses.map(boss => [boss, pbsByBoss.get(boss)!])),
         clanCode: body?.clanCode, legacyClanUrl: body?.legacyClanUrl,
       }, new Date());
+      clan = result.response;
+      c.set('pendingWebhook', result.pending);
       // A -> B -> A with identical PBs must apply the last choice too.
-      await invalidatePlayerSyncReplay(playerId);
+      if (hasChoice) await invalidatePlayerSyncReplay(playerId);
     } catch {
       console.warn('Clan sync failed after authorized PB commit');
     }

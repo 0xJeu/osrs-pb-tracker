@@ -189,8 +189,13 @@ and prefix shared helpers in `api/` with `_`. See `test/vercel-functions.test.ts
 
 ### Drive it yourself
 
-Use **one Bash terminal** in `backend-hono/` on macOS. Run these blocks in
-order. Only one session may use the shared destructive-test branch
+Start a **Bash** shell first (macOS normally opens zsh). Type `bash` and
+wait for the new prompt. Keep that shell open for every block. The job
+checkout is `/Users/stephanejeudy/.codex/worktrees/factory-009-clan-webhooks/osrs-pb-tracker`.
+To locate it from another checkout, run `git worktree list` and find
+`[factory/009-clan-webhooks]`. Use that checkout's backend below.
+
+Run these blocks in order. Only one session may use the shared destructive-test branch
 (`local-dev-tests`) at a time. Another job's tests truncate it. If the clan
 vanishes, stop the receiver, repeat the create step and restart the receiver
 with its new secret. Use only synthetic players and credentials. Keep the log
@@ -200,6 +205,7 @@ Start with free ports 3000 and 4100. The last three commands should print
 nothing. Stop if any is busy, another session is running, or a guard fails.
 
 ```bash
+cd "/Users/stephanejeudy/.codex/worktrees/factory-009-clan-webhooks/osrs-pb-tracker/backend-hono" || exit 1
 unset -f node npm npx 2>/dev/null
 export PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$PATH"
 node -v
@@ -208,24 +214,26 @@ lsof -nP -iTCP:3000 -sTCP:LISTEN
 lsof -nP -iTCP:4100 -sTCP:LISTEN
 ```
 
-Settings already in `.env.test` win. Use a test file with forwarding and
+Never create `.env.test` from `.env.test.example`. Copy only the configured
+file from the main checkout. Stop if it is missing or the guard reports
+placeholder values. Leave `CRON_SECRET` unset in the file so the generated
+secret below is shared. A nonempty file password overrides the generated
+password. Other settings already in `.env.test` win. Use a test file with forwarding and
 loopback enabled or leave those switches unset in the file. The password
 must be at least 12 characters. The server, test script and drain must share
 the same environment. Never use production values.
 
 ```bash
 main_repo=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-test -f .env.test || cp "$main_repo/backend-hono/.env.test" .env.test
+test -f .env.test || cp "$main_repo/backend-hono/.env.test" .env.test || exit 1
 unset VERCEL DATABASE_URL DATABASE_URL_PRIMARY DATABASE_URL_STANDBY DATABASE_TARGET
 export PORT=3000 CLAN_FORWARDING_ENABLED=true CLAN_WEBHOOK_ALLOW_INSECURE_LOCALHOST=true
 export CLAN_WEBHOOK_SIGNING_MASTER_KEY="$(openssl rand -base64 32)"
 export CRON_SECRET="$(openssl rand -hex 32)"
 export RECOVERY_ADMIN_PASSWORD="$(openssl rand -hex 24)"
-test_value() {
-  node -e 'require("dotenv").config({path:".env.test", override:true, quiet:true}); process.stdout.write(process.env[process.argv[1]] || "")' "$1"
-}
-export CRON_SECRET="$(test_value CRON_SECRET)"
-export RECOVERY_ADMIN_PASSWORD="$(test_value RECOVERY_ADMIN_PASSWORD)"
+file_password=$(node -e 'process.stdout.write(require("dotenv").parse(require("fs").readFileSync(".env.test")).RECOVERY_ADMIN_PASSWORD || "")')
+export RECOVERY_ADMIN_PASSWORD="${file_password:-$RECOVERY_ADMIN_PASSWORD}"
+unset file_password
 npm run db:migrate:test
 ```
 
@@ -276,8 +284,10 @@ measured time. Each request prints its HTTP status.
 
 ```bash
 sync() {
+  local choice=''
+  if [ "$#" -eq 3 ]; then choice=",\"clanCode\":\"$3\""; fi
   curl -sS -w '\nHTTP %{http_code} in %{time_total}s\n' "$base/sync" -H 'Content-Type: application/json' \
-    -d "{\"accountHash\":\"drive-009\",\"installSecret\":\"drive-009-synthetic-install\",\"displayName\":\"$1\",\"pbs\":{\"vorkath\":$2},\"clanCode\":\"$3\"}"
+    -d "{\"accountHash\":\"drive-009\",\"installSecret\":\"drive-009-synthetic-install\",\"displayName\":\"$1\",\"pbs\":{\"vorkath\":$2}$choice}"
   sleep 2
   tail "$logs/receiver.log"
 }
@@ -300,7 +310,10 @@ Expect 200 and `member`, then new log lines `VALID member.joined`,
 `VALID pb.updated` and `VALID member.renamed`. The typo returns 200,
 `unknown_code` and `currentClan.slug = drive-clan`, without a
 `member.left`. The roster still lists DriveTwo and the public player
-endpoint shows 78 seconds.
+endpoint shows 78 seconds. Expect a fresh `VALID pb.updated` for the typo.
+The two-argument call omits clan fields like an older client. It returns
+200 without a clan object and adds another `VALID pb.updated` for 77 seconds.
+Check for two distinct event IDs.
 
 ```bash
 spaced=$(printf '%s' "$CLAN_CODE" | tr '[:upper:]' '[:lower:]' | tr '-' ' ')
@@ -310,6 +323,7 @@ sync DriveTwo 79 "$CLAN_CODE"
 sync DriveTwo 78 ZZZZ-ZZZZ
 clanapi members
 curl -sS "$base/players/DriveTwo"; echo
+sync DriveTwo 77
 ```
 
 **Slow clan.** The receiver logs `VALID pb.updated` but never responds.
@@ -320,7 +334,7 @@ with the healthy receiver to close the breaker before the next experiment.
 ```bash
 stop_receiver
 receiver --hang
-sync DriveTwo 77 "$CLAN_CODE"
+sync DriveTwo 76 "$CLAN_CODE"
 sleep 6
 clanapi 'events?status=pending'
 stop_receiver
@@ -336,7 +350,7 @@ at least one delivery and the log should show `VALID pb.updated`.
 
 ```bash
 stop_receiver
-sync DriveTwo 76 "$CLAN_CODE"
+sync DriveTwo 75 "$CLAN_CODE"
 clanapi 'events?status=pending'
 sleep 70
 receiver
@@ -350,7 +364,7 @@ reports at least one requeued event.
 
 ```bash
 stop_receiver
-sync DriveTwo 75 "$CLAN_CODE"
+sync DriveTwo 74 "$CLAN_CODE"
 npm run -s clans:test -- age-events --slug drive-clan --hours 73
 drain
 clanapi 'events?status=dead_letter'
@@ -377,31 +391,40 @@ eval "$(npm run -s clans:test -- rotate-api-key --slug drive-clan --shell)"
 **Oversight.** Login returns 200 and the list shows counts without secrets or
 hashes. Suspension leaves the membership in place. Expect
 `clan_unavailable` on sync and 403 `CLAN_SUSPENDED` on the API. After
-unsuspending, expect 200 again.
+unsuspending, expect 200 again. The roster shows 73 seconds. No event
+is created for that improvement, even after a drain. Compare the log
+line counts and check that the last PB in the event log is still 74.
 
 ```bash
 node -e 'process.stdout.write(JSON.stringify({username:"admin",password:process.env.RECOVERY_ADMIN_PASSWORD}))' | admin login --data-binary @-
 admin clans
+wc -l <"$logs/receiver.log"
 admin "clans/$clan_id/suspend" -X POST
-sync DriveTwo 74 "$CLAN_CODE"
+sync DriveTwo 73 "$CLAN_CODE"
 clanapi me
 admin "clans/$clan_id/unsuspend" -X POST
 clanapi me
+clanapi members
+drain
+clanapi events
+wc -l <"$logs/receiver.log"
 ```
 
 **Opt out and clean up.** Expect `none`, `VALID member.left` and an empty
 roster. Stop both listeners by saved PID. Reset prints deletion counts for
 all four clan tables and synthetic players whose account hashes start with
-`drive-`. Only run it on this isolated branch.
+`drive-`. Only run it on this isolated branch. Save any redacted evidence
+before cleanup removes the logs and admin cookie jar.
 
 ```bash
-sync DriveTwo 74 ""
+sync DriveTwo 73 ""
 clanapi members
 stop_receiver
 kill "$backend_pid"
 wait "$npm_pid" 2>/dev/null || true
 npm run -s clans:test -- reset --confirm
-unset CLAN_CODE CLAN_API_KEY CLAN_SIGNING_SECRET CLAN_WEBHOOK_SIGNING_MASTER_KEY CRON_SECRET RECOVERY_ADMIN_PASSWORD CLAN_WEBHOOK_ALLOW_INSECURE_LOCALHOST CLAN_FORWARDING_ENABLED
+unset spaced CLAN_CODE CLAN_API_KEY CLAN_SIGNING_SECRET CLAN_WEBHOOK_SIGNING_MASTER_KEY CRON_SECRET RECOVERY_ADMIN_PASSWORD CLAN_WEBHOOK_ALLOW_INSECURE_LOCALHOST CLAN_FORWARDING_ENABLED
+rm -rf "$logs"
 ```
 
 ### Rollback and rotation
