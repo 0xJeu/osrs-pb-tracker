@@ -67,9 +67,30 @@ describe('isReasonablePersonalBestTime', () => {
   it('rejects impossible Yama times leaked from Doom delve messages', () => {
     expect(isReasonablePersonalBestTime('yama', 45.6)).toBe(false);
     expect(isReasonablePersonalBestTime('Yama', 86.4)).toBe(false);
-    expect(isReasonablePersonalBestTime('yama', 89.9)).toBe(false);
-    expect(isReasonablePersonalBestTime('yama', 90)).toBe(true);
+    expect(isReasonablePersonalBestTime('yama', 93.6)).toBe(false);
+    expect(isReasonablePersonalBestTime('yama', 109.9)).toBe(false);
+    expect(isReasonablePersonalBestTime('yama', 110)).toBe(true);
     expect(isReasonablePersonalBestTime('yama', 124.2)).toBe(true);
+  });
+
+  it('rejects times below the in-game global record (with headroom) for scoreboard bosses', () => {
+    const cases: Array<[string, number[], number, number[]]> = [
+      // boss, leaked prod values, floor, real values that must still pass
+      ['araxxor', [22.2], 36, [39.6, 42]],
+      ['vardorvis (awakened)', [31, 49, 54], 88, [97.8, 124.2]],
+      ['the whisperer', [29, 60.6, 70], 71, [78.6, 99]],
+      ['whisperer (awakened)', [163], 306, [340.8, 411]],
+      ['Duke Sucellus (awakened)', [88], 112, [124.8, 170.4]],
+    ];
+    for (const [boss, leaked, floor, real] of cases) {
+      for (const t of leaked) expect(isReasonablePersonalBestTime(boss, t)).toBe(false);
+      expect(isReasonablePersonalBestTime(boss, floor - 0.1)).toBe(false);
+      expect(isReasonablePersonalBestTime(boss, floor)).toBe(true);
+      for (const t of real) expect(isReasonablePersonalBestTime(boss, t)).toBe(true);
+    }
+    // Floors are per exact key: the normal-mode bosses stay unconstrained.
+    expect(isReasonablePersonalBestTime('vardorvis', 49)).toBe(true);
+    expect(isReasonablePersonalBestTime('duke sucellus', 14.4)).toBe(true);
   });
 
   it("rejects impossible Phosani's Nightmare times without constraining The Nightmare", () => {
