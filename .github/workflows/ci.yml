@@ -1,10 +1,16 @@
 name: CI
 
 on:
+  # No pull_request trigger for main. Every release -> main PR's head commit
+  # was already tested by the push run on release, and GitHub counts those
+  # check runs (same SHA) for main's required checks: a red release stays
+  # blocked, a running one stays pending. Re-running here only doubled the
+  # wait on the shared Neon test DB and raced T3's PR watcher (#85).
+  # Hotfixes for main go on hotfix/** branches, whose pushes run CI.
   pull_request:
-    branches: [dev, main, release]
+    branches: [dev, release]
   push:
-    branches: [dev, main, release]
+    branches: [dev, main, release, 'hotfix/**']
 
 jobs:
   backend:
