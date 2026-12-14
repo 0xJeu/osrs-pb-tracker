@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { app } from '../../src/app.js';
 
 vi.hoisted(() => {
-  process.env.DATABASE_URL = 'postgres://u:p@127.0.0.1:1/unit';
+  process.env.DATABASE_URL ??= 'postgres://u:p@127.0.0.1:1/unit';
 });
 
 const apiCsp = "default-src 'none'; frame-ancestors 'none'";
