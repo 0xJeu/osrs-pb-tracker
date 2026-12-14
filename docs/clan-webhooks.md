@@ -172,7 +172,8 @@ single space in the body matters.
    Secret rotation takes effect immediately.
 
 Delivery is at least once and can arrive out of order. Use `sequence` and
-`timestamp` for ordering. Sequence numbers can have gaps. Keep a separate
+`timestamp` for ordering. Events from the same sync share a `timestamp` and
+have no guaranteed relative order. Sequence numbers can have gaps. Keep a separate
 cursor for completed log pages so a later webhook cannot hide missed events.
 
 ## Seed or reconcile the roster

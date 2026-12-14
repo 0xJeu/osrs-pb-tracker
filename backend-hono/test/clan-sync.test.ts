@@ -58,10 +58,12 @@ it('applies repeated explicit switches even with identical PBs and reuses the or
   await share(a.code);
   expect((await share(a.code)).deduplicated).toBe(true);
   expect((await share(b.code)).clan.code).toBe(b.code);
-  expect(await events()).toMatchObject([
-    { type: 'member.joined', clanId: a.id },
-    { type: 'member.left', clanId: a.id, data: { reason: 'switched_clan' } },
+  const [joined, ...changes] = await events();
+  expect(joined).toMatchObject({ type: 'member.joined', clanId: a.id });
+  // Rows from one sync have no guaranteed seq order.
+  expect(changes.sort((a, b) => a.type.localeCompare(b.type))).toMatchObject([
     { type: 'member.joined', clanId: b.id },
+    { type: 'member.left', clanId: a.id, data: { reason: 'switched_clan' } },
   ]);
   expect((await share(a.code)).clan.code).toBe(a.code);
   expect(await memberships()).toMatchObject([{ status: 'active' }, { status: 'left' }]);
@@ -165,10 +167,12 @@ it('forwards old-client changes, pauses without catch-up and skips pull-only dra
   await share(a.code);
   const update = (time: number) => share(undefined, { displayName: 'Older', pbs: { vorkath: time } });
   expect(await update(65)).not.toHaveProperty('clan');
-  expect(await events()).toMatchObject([
-    { type: 'member.joined' },
-    { type: 'pb.updated', data: { pbs: [{ timeSeconds: 65 }] } },
+  const [joined, ...changes] = await events();
+  expect(joined).toMatchObject({ type: 'member.joined' });
+  // Rows from one sync have no guaranteed seq order.
+  expect(changes.sort((a, b) => a.type.localeCompare(b.type))).toMatchObject([
     { type: 'member.renamed', data: { previousDisplayName: 'Test Clan' } },
+    { type: 'pb.updated', data: { pbs: [{ timeSeconds: 65 }] } },
   ]);
   await db.update(clans).set({ status: 'suspended' });
   await update(64);
