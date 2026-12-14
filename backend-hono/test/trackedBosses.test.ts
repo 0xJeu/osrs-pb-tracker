@@ -14,6 +14,7 @@ describe('isTrackedBoss', () => {
     expect(isTrackedBoss('zulrah')).toBe(true);
     expect(isTrackedBoss('Vorkath')).toBe(true);
     expect(isTrackedBoss('the whisperer')).toBe(true);
+    expect(isTrackedBoss('fractured archive')).toBe(true);
   });
 
   it('accepts Adventure Log-derived variant labels for tracked activities', () => {
@@ -147,8 +148,8 @@ describe('sync input hardening', () => {
     'accepts legitimate key %s', (boss) => expect(isTrackedBoss(boss)).toBe(true),
   );
 
-  it('preserves all 161 production keys with exactly 164 normalized keys', () => {
-    expect(TRACKED_BOSS_KEYS.size).toBe(164);
+  it('preserves all 161 production keys with exactly 165 normalized keys', () => {
+    expect(TRACKED_BOSS_KEYS.size).toBe(165);
     expect(productionKeys).toHaveLength(161);
     for (const key of productionKeys) expect(isTrackedBoss(key), key).toBe(true);
   });

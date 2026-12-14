@@ -4,7 +4,7 @@ export type Category = 'Raids' | 'Slayer Monsters' | 'Minigames & Challenges' | 
 
 const CATEGORY_ORDER: Category[] = ['Raids', 'Bosses', 'Slayer Monsters', 'Minigames & Challenges', 'Other'];
 
-const RAID_PREFIXES = ['chambers of xeric', 'theatre of blood', 'tombs of amascut'];
+const RAID_PREFIXES = ['chambers of xeric', 'theatre of blood', 'tombs of amascut', 'fractured archive'];
 
 // Non-raid bosses that still get synced with multiple team-size variants
 // (The Nightmare scales 1-6+ players) and so benefit from the same

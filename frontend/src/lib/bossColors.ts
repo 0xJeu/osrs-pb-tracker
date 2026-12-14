@@ -11,6 +11,7 @@ const BOSS_ACCENTS: Record<string, string> = {
   'theatre of blood': '#a23b52',
   'chambers of xeric': '#5c8a3a',
   'tombs of amascut': '#c98a3e',
+  'fractured archive': '#3f8f8a',
   inferno: '#e8491d',
   'fortis colosseum': '#b5651d',
   'sol heredit': '#b5651d',
