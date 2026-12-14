@@ -11,9 +11,17 @@ The repo-root `vercel.json` sets the frontend cache headers.
 Replacing a banner in place reaches repeat visitors within a day. For an immediate
 update, rename the file and update `frontend/src/lib/bossBanners.ts`.
 
-The SPA fallback excludes `/assets/` so missing files return a 404 instead of
-`index.html`. A rollback or revert can bring a hashed URL back, and cached HTML
-at that URL would prevent the script or stylesheet from loading.
+## Missing files
+
+The SPA fallback excludes `/assets/` so a missing file returns a 404 instead of
+`index.html`. Vercel sends the 404 with `public, max-age=31536000, immutable`.
+Steph accepted this on 2026-12-14. A rollback or revert can restore a hashed URL,
+but browsers may keep the cached 404 for up to a year.
+
+Runbook — after a rollback or revert, if blank pages are reported, ship any frontend bundle change to force new hashes.
+
+A missing file under `/banners/` falls through to `index.html`, which browsers
+cache at that URL for one day. This behavior is accepted.
 
 ## /api/*
 
