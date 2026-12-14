@@ -64,12 +64,13 @@ async function maintain(now: Date, signal: AbortSignal, background: boolean) {
 
 // Claim one at a time so slow attempts cannot leave an unstarted batch leased.
 // Lock the clan too and skip clans with live leases to serialize breaker updates.
+// Scalar = runs the SKIP LOCKED subquery once. IN can rerun it per row and lease several events.
 async function claim(now: Date, probes: number[], signal: AbortSignal): Promise<Claim | undefined> {
   const [row] = await db.$client(`
     UPDATE clan_events AS work
     SET status = 'in_flight', locked_until = $2
     FROM clans AS owner
-    WHERE owner.id = work.clan_id AND work.seq IN (
+    WHERE owner.id = work.clan_id AND work.seq = (
       SELECT e.seq FROM clan_events e JOIN clans c ON c.id = e.clan_id
       WHERE ((e.status = 'pending' AND e.next_attempt_at <= $1)
          OR (e.status = 'in_flight' AND e.locked_until < $1))
