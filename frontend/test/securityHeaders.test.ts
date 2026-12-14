@@ -5,9 +5,15 @@ import { expect, it } from 'vitest';
 const config = JSON.parse(readFileSync(resolve(__dirname, '../../vercel.json'), 'utf8'));
 
 it('applies the frontend policy only outside the API proxy', () => {
-  expect(config.headers, 'A second policy could block the recovery page nonce.').toHaveLength(1);
-  const [{ source, headers }] = config.headers;
-  expect(source, 'Only the backend should set security headers on API responses.').toBe('/((?!api/).*)');
+  const rule = config.headers.find(({ source }: { source: string }) => source === '/((?!api/).*)');
+  expect(rule).toBeDefined();
+  for (const entry of config.headers) {
+    if (entry === rule) continue;
+    for (const { key } of entry.headers) {
+      expect(key.toLowerCase(), 'A second policy could block the recovery page nonce.').toBe('cache-control');
+    }
+  }
+  const { source, headers } = rule;
   const matcher = new RegExp('^' + source + '$');
   for (const path of ['/', '/player/x']) {
     expect(matcher.test(path), 'Direct SPA visits need the same protection as the home page.').toBe(true);
@@ -39,6 +45,6 @@ it('applies the frontend policy only outside the API proxy', () => {
 it('keeps the API proxy ahead of the SPA fallback', () => {
   expect(config.rewrites, 'Putting the fallback first would serve HTML to API clients.').toEqual([
     { source: '/api/:path*', destination: 'https://osrs-pb-tracker-backend.vercel.app/api/:path*' },
-    { source: '/(.*)', destination: '/index.html' },
+    { source: '/((?!assets/).*)', destination: '/index.html' },
   ]);
 });
