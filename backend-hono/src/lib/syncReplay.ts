@@ -9,7 +9,8 @@ const SYNC_REPLAY_TTL_SECONDS = 10 * 60;
 // player tag - otherwise pre-deploy entries could dodge player-scoped
 // invalidation for the remainder of their TTL. Bump again if the tagging
 // scheme changes further.
-const SYNC_REPLAY_TAG = 'pb-sync-replay-v2';
+// v3 includes explicit clan choices in the fingerprint.
+const SYNC_REPLAY_TAG = 'pb-sync-replay-v3';
 const REPLAY_METRIC_INTERVAL_MS = 60 * 1000;
 let replayHitsSinceMetric = 0;
 let lastReplayMetricAt = 0;
@@ -52,6 +53,8 @@ export function buildSyncReplayKey(values: {
   accountHash: string;
   displayName: string;
   secretHash: string;
+  clanCode?: unknown;
+  legacyClanUrl?: unknown;
   entries: Array<[string, unknown]>;
 }) {
   const normalizedEntries = values.entries
@@ -69,6 +72,7 @@ export function buildSyncReplayKey(values: {
       values.displayName,
       values.secretHash,
       normalizedEntries,
+      { clanCode: values.clanCode, legacyClanUrl: values.legacyClanUrl },
     ]))
     .digest('hex');
 }

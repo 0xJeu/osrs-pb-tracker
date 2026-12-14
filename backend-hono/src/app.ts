@@ -1,5 +1,8 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import clanRoute from './routes/clan.js';
+import adminClansRoute from './routes/admin-clans.js';
+import internalRoute from './routes/internal.js';
 import adminRecoveryRoute from './routes/admin-recovery.js';
 import bossesRoute from './routes/bosses.js';
 import feedbackRoute from './routes/feedback.js';
@@ -13,10 +16,24 @@ import syncRoute from './routes/sync.js';
 
 export const app = new Hono();
 
+function isClanRoute(path: string) {
+  return path.startsWith('/api/clan/') || path.startsWith('/api/internal/') ||
+    path.startsWith('/api/admin/recovery/clans');
+}
+
 const publicCors = cors();
-app.use('/api/*', (c, next) =>
-  c.req.path.startsWith('/api/admin/') ? next() : publicCors(c, next)
-);
+app.use('/api/*', (c, next) => {
+  const path = c.req.path;
+  if (isClanRoute(path)) {
+    c.header('Cache-Control', 'no-store');
+    return next();
+  }
+  return path.startsWith('/api/admin/') ? next() : publicCors(c, next);
+});
+
+app.route('/api/clan/v1', clanRoute);
+app.route('/api/admin/recovery/clans', adminClansRoute);
+app.route('/api/internal', internalRoute);
 
 app.route('/api/admin/recovery', adminRecoveryRoute);
 app.route('/api/bosses', bossesRoute);
@@ -30,6 +47,10 @@ app.route('/api/stats', statsRoute);
 app.route('/api/sync', syncRoute);
 
 app.onError((err, c) => {
+  if (isClanRoute(c.req.path)) {
+    console.error('Clan request failed');
+    return c.json({ error: 'Internal error', code: 'INTERNAL_ERROR' }, 500);
+  }
   console.error('Unhandled error', err);
   return c.json({ error: 'Internal error' }, 500);
 });

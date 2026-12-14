@@ -1,4 +1,5 @@
-import { bigint, pgTable, serial, integer, text, real, timestamp, unique, index, jsonb } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { bigserial, uuid, uniqueIndex, check, bigint, pgTable, serial, integer, text, real, timestamp, unique, index, jsonb } from 'drizzle-orm/pg-core';
 
 // A trigger-maintained revision for the public read model. Statement-level
 // triggers on players, player_name_history, and personal_bests increment this
@@ -268,3 +269,75 @@ export const feedback = pgTable(
     createdAtIdx: index('idx_feedback_created_at').on(table.createdAt),
   })
 );
+
+const clanTimestamp = (name: string) => timestamp(name, { withTimezone: true });
+export const clans = pgTable('clans', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  status: text('status').notNull().default('active'),
+  webhookUrl: text('webhook_url'),
+  legacyUrl: text('legacy_url').unique(),
+  legacyUrlVerifiedAt: clanTimestamp('legacy_url_verified_at'),
+  apiKeyHash: text('api_key_hash').notNull().unique(),
+  signingSecretVersion: integer('signing_secret_version').notNull().default(1),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  retryAfter: clanTimestamp('retry_after'),
+  lastSuccessAt: clanTimestamp('last_success_at'),
+  lastFailureAt: clanTimestamp('last_failure_at'),
+  createdAt: clanTimestamp('created_at').notNull(),
+  updatedAt: clanTimestamp('updated_at').notNull(),
+}, (t) => ({
+  slugFormat: check('clan_slug_format', sql`${t.slug} ~ '^[a-z0-9-]{3,40}$'`),
+  nameLength: check('clan_name_length', sql`length(${t.name}) <= 80`),
+}));
+
+const clanIdColumn = () => integer('clan_id').notNull().references(() => clans.id, { onDelete: 'cascade' });
+export const clanCodes = pgTable('clan_codes', {
+  code: text('code').primaryKey(),
+  clanId: clanIdColumn(),
+  status: text('status').notNull(),
+  createdAt: clanTimestamp('created_at').notNull(),
+  retiredAt: clanTimestamp('retired_at'),
+}, (t) => ({
+  active: uniqueIndex('clan_active_code').on(t.clanId).where(sql`${t.status} = 'active'`),
+}));
+
+export const clanMemberships = pgTable('clan_memberships', {
+  id: serial('id').primaryKey(),
+  clanId: clanIdColumn(),
+  playerId: integer('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  status: text('status').notNull(),
+  joinedVia: text('joined_via').notNull(),
+  joinedAt: clanTimestamp('joined_at').notNull(),
+  leftAt: clanTimestamp('left_at'),
+  leftReason: text('left_reason'),
+}, (t) => ({
+  membership: unique().on(t.clanId, t.playerId),
+  active: uniqueIndex('clan_active_membership').on(t.playerId).where(sql`${t.status} = 'active'`),
+  roster: index('clan_roster').on(t.clanId, t.status, t.playerId),
+}));
+
+export const clanEvents = pgTable('clan_events', {
+  seq: bigserial('seq', { mode: 'number' }).primaryKey(),
+  id: uuid('id').notNull().unique(),
+  clanId: clanIdColumn(),
+  playerId: integer('player_id').references(() => players.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  data: jsonb('data').notNull(),
+  occurredAt: clanTimestamp('occurred_at').notNull(),
+  status: text('status').notNull(),
+  attemptCount: integer('attempt_count').notNull().default(0),
+  nextAttemptAt: clanTimestamp('next_attempt_at'),
+  lockedUntil: clanTimestamp('locked_until'),
+  lastAttemptAt: clanTimestamp('last_attempt_at'),
+  lastHttpStatus: integer('last_http_status'),
+  lastError: text('last_error'),
+  deliveredAt: clanTimestamp('delivered_at'),
+  deadLetteredAt: clanTimestamp('dead_lettered_at'),
+}, (t) => ({
+  due: index('clan_due').on(t.nextAttemptAt).where(sql`${t.status} IN ('pending','in_flight')`),
+  cursor: index('clan_cursor').on(t.clanId, t.seq),
+  status: index('clan_status').on(t.clanId, t.status),
+  retention: index('clan_retention').on(t.occurredAt),
+}));

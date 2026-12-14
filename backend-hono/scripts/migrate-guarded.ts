@@ -7,7 +7,10 @@ if (role !== 'destructive-test' && role !== 'seeded-staging') {
   throw new Error('Usage: migrate-guarded.ts <destructive-test|seeded-staging>');
 }
 
-config({ path: role === 'destructive-test' ? '.env.test' : '.env.staging' });
+config({
+  path: role === 'destructive-test' ? '.env.test' : '.env.staging',
+  override: role === 'destructive-test',
+});
 
 const { assertDatabaseTarget } = await import('../src/db/targetGuard.js');
 await assertDatabaseTarget(role);

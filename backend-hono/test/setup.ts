@@ -42,6 +42,8 @@ beforeEach(async () => {
   const { truncateAll } = await import('./helpers.js');
   const { resetRateLimiter } = await import('../src/lib/secret.js');
   await truncateAll();
+  const { resetClanDelivery } = await import('../src/lib/clanDelivery.js');
+  resetClanDelivery();
   resetRateLimiter();
 });
 

@@ -13,6 +13,10 @@ osrs-pb-tracker/
 
 ## How the data flows
 
+The plugin always syncs to PB Tracker. To share your display name and PBs
+with one clan, enter its optional clan code. Clear it to stop sharing on
+your next sync. See the [clan webhook guide](docs/clan-webhooks.md).
+
 RuneLite's built-in **Chat Commands** plugin already tracks every boss PB
 you get, in a config store keyed `personalbest.<boss name>` (seconds, as a
 double). That's what powers the in-client `!pb` command and what the

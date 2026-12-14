@@ -388,10 +388,13 @@ candidateApi.get('/', async (c) => {
           .where(inArray(feedback.context, candidates.map((candidate) => `recovery:${candidate.id}`)))
           .orderBy(desc(feedback.createdAt))
           .limit(500);
+  const firstSeenByCandidate = new Map(candidates.map((candidate) => [candidate.id, candidate.firstSeenAt]));
   const supportByCandidate = new Map<number, typeof supportEntries>();
   for (const entry of supportEntries) {
     const candidateId = Number(entry.context?.slice('recovery:'.length));
     if (!Number.isSafeInteger(candidateId)) continue;
+    const firstSeenAt = firstSeenByCandidate.get(candidateId);
+    if (!firstSeenAt || entry.createdAt < firstSeenAt) continue;
     const candidateEntries = supportByCandidate.get(candidateId) ?? [];
     candidateEntries.push(entry);
     supportByCandidate.set(candidateId, candidateEntries);
