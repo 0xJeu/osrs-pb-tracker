@@ -1,5 +1,6 @@
 const BOSS_SEARCH_ALIASES: Record<string, string> = {
   toa: 'tombs of amascut',
+  tfa: 'fractured archive',
   tob: 'theatre of blood',
   cox: 'chambers of xeric',
   cm: 'chambers of xeric - challenge mode',

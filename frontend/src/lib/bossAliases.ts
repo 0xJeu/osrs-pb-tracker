@@ -6,6 +6,7 @@ interface BossSearchAlias {
 
 const BOSS_SEARCH_ALIASES: Record<string, BossSearchAlias> = {
   toa: { base: 'tombs of amascut', target: 'tombs of amascut' },
+  tfa: { base: 'fractured archive', target: 'fractured archive' },
   tob: { base: 'theatre of blood', target: 'theatre of blood' },
   cox: { base: 'chambers of xeric', target: 'chambers of xeric' },
   cm: { base: 'chambers of xeric', modeLabel: 'Challenge Mode', target: 'chambers of xeric - challenge mode' },

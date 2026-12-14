@@ -6,6 +6,7 @@ describe('isTrackedBoss', () => {
     expect(isTrackedBoss('zulrah')).toBe(true);
     expect(isTrackedBoss('Vorkath')).toBe(true);
     expect(isTrackedBoss('the whisperer')).toBe(true);
+    expect(isTrackedBoss('fractured archive')).toBe(true);
   });
 
   it('accepts Adventure Log-derived variant labels for tracked activities', () => {
