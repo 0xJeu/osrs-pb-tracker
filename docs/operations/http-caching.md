@@ -51,3 +51,28 @@ Revert both header entries and the SPA rewrite source in root `vercel.json`,
 or use Vercel Instant Rollback on the frontend project. Browsers may retain
 banners for up to a day. Immutable assets are content-addressed, so cached
 copies remain valid for their URLs.
+
+## Share cards and crawler previews
+
+The root `vercel.json` checks the User-Agent after the API proxy rule. Two
+rewrites send known crawlers (including Discordbot) on `/player/:name` and
+`/boss/:boss` to the backend share routes, preserving the highlight query.
+Human visitors still load the SPA.
+
+Crawler HTML keeps the backend's tagged edge cache but sets
+`CDN-Cache-Control: no-store` so the website proxy cannot serve that HTML
+to humans at the same URL. The dedicated `/api/share/.../card.png` URLs
+use public data caching at both layers. They inherit the player or leaderboard
+cache tags so a sync purges stale cards at the backend edge.
+
+Each backend instance fetches RuneScape Chat fonts and boss icons from
+`https://www.osrspb.com` and caches successes and failures. Missing assets
+use Geist or a monogram.
+
+To roll back, remove the two `has` rewrites from the root `vercel.json`.
+Crawlers will get `index.html` again. The additive backend routes can stay.
+
+For deployment, check the single backend function for `Geist-Regular.ttf`,
+`yoga.wasm` and `resvg.wasm` under `node_modules/@vercel/og/dist/`, plus
+`node_modules/harfbuzzjs/hb.wasm`. Satori loads HarfBuzz dynamically, so
+the backend function includes that file explicitly.

@@ -11,6 +11,7 @@ import leaderboardOverviewRoute from './routes/leaderboard-overview.js';
 import playersRoute from './routes/players.js';
 import recentSyncsRoute from './routes/recent-syncs.js';
 import searchRoute from './routes/search.js';
+import shareRoute from './routes/share.js';
 import statsRoute from './routes/stats.js';
 import syncRoute from './routes/sync.js';
 
@@ -58,6 +59,7 @@ app.route('/api/leaderboard-overview', leaderboardOverviewRoute);
 app.route('/api/players', playersRoute);
 app.route('/api/recent-syncs', recentSyncsRoute);
 app.route('/api/search', searchRoute);
+app.route('/api/share', shareRoute);
 app.route('/api/stats', statsRoute);
 app.route('/api/sync', syncRoute);
 

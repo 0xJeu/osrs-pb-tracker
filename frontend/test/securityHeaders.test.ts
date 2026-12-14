@@ -43,7 +43,7 @@ it('applies the frontend policy only outside the API proxy', () => {
 });
 
 it('keeps the API proxy ahead of the SPA fallback', () => {
-  expect(config.rewrites, 'Putting the fallback first would serve HTML to API clients.').toEqual([
+  expect([config.rewrites[0], config.rewrites.at(-1)], 'Putting the fallback first would serve HTML to API clients.').toEqual([
     { source: '/api/:path*', destination: 'https://osrs-pb-tracker-backend.vercel.app/api/:path*' },
     { source: '/((?!assets/).*)', destination: '/index.html' },
   ]);
