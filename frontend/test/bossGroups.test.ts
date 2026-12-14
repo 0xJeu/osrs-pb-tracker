@@ -205,6 +205,7 @@ describe('categorize', () => {
   it('buckets raid keys regardless of variant suffix', () => {
     expect(categorize('theatre of blood - hard - fastest overall (4 player hard mode)')).toBe('Raids');
     expect(categorize('chambers of xeric - fastest overall (solo)')).toBe('Raids');
+    expect(categorize('fractured archive')).toBe('Raids');
     expect(categorize('tombs of amascut - expert - fastest overall (solo)')).toBe('Raids');
   });
 

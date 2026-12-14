@@ -12,6 +12,7 @@ const BASE_BOSS_KEYS = [
   'gauntlet',
   'duke sucellus',
   'fortis colosseum',
+  'fractured archive',
   'sol heredit',
   'grotesque guardians',
   'hespori',
