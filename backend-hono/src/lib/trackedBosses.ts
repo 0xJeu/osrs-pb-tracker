@@ -109,11 +109,12 @@ export function isTrackedBoss(boss: string): boolean {
  * bare full-completion key; room and labelled variant records remain
  * unconstrained because they represent different measurements.
  *
- * Yama's claimed world record is about 2:04. Values of 45.6s, 84.6s and 86.4s
- * reached the leaderboard because RuneLite's Chat Commands plugin holds an
- * unpaired "duration: ... personal best" time (Doom of Mokhaiotl delve lines
- * match its pattern but Doom sends no kill-count message) and assigns it to
- * the next boss killed. 90s leaves ~27% headroom under the record.
+ * Yama: values of 45.6s, 84.6s and 86.4s reached the leaderboard because
+ * RuneLite's Chat Commands plugin holds an unpaired "duration: ... personal
+ * best" time (Doom of Mokhaiotl delve lines match its pattern but Doom sends
+ * no kill-count message) and assigns it to the next boss killed. The in-game
+ * global fastest victory is 2:03.00 (OSRS Wiki "Imp (Yama)", as of
+ * 1 Dec 2026), which also rules out a 93.6s row the old 90s floor let through.
  *
  * Phosani's Nightmare: the same leak produced 60.6s and 61.2s rows, each
  * exactly equal to that player's Doom delve PB. The fastest real time on
@@ -124,13 +125,33 @@ export function isTrackedBoss(boss: string): boolean {
  * targets a sub-1:48 average) exactly equals the same player's Vardorvis PB,
  * the same unpaired-PB leak from a different source boss. The next fastest
  * board times are ~55-60s, so 45s leaves ample headroom.
+ *
+ * Record-based floors (Dec 2026 audit). Each boss below has an in-game
+ * scoreboard whose global best time covers every player, so a lower value
+ * cannot be a real kill. Floors sit ~10% under that record (OSRS Wiki
+ * scoreboard pages, as of 1 Dec 2026) to leave room for new records. The
+ * rejected rows were each traced to the same unpaired-PB leak: they equal
+ * another of the player's PBs (Doom delve, Amoxliatl, Vardorvis, Vorkath,
+ * Phantom Muspah) or were written in the same session as such a row.
+ *   Araxxor                 record 0:39.60 -> 36s   (22.2s row = Doom delve 2)
+ *   Vardorvis (awakened)    record 1:37.80 -> 88s   (31s, 49s, 54s rows)
+ *   Whisperer               record 1:18.60 -> 71s   (29s, 60.6s, 70s rows)
+ *   Whisperer (awakened)    record 5:40.80 -> 306s  (163s row)
+ *   Duke Sucellus (awakened) record 2:04.80 -> 112s (88s row)
+ *   Yama                    record 2:03.00 -> 110s  (see above)
+ * Phosani's Nightmare's record is 3:24.00, so the 180s floor above already fits.
  */
 const MIN_REASONABLE_SECONDS_BY_BOSS = new Map<string, number>([
   ['inferno', 60],
   ['theatre of blood', 300],
-  ['yama', 90],
+  ['yama', 110],
   ["phosani's nightmare", 180],
   ['maggot king', 45],
+  ['araxxor', 36],
+  ['vardorvis (awakened)', 88],
+  ['whisperer', 71],
+  ['whisperer (awakened)', 306],
+  ['duke sucellus (awakened)', 112],
 ]);
 
 export function isReasonablePersonalBestTime(boss: string, timeSeconds: number): boolean {

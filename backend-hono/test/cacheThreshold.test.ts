@@ -1,4 +1,4 @@
-import { TRACKED_BOSS_KEYS } from '../src/lib/trackedBosses.js';
+import { isReasonablePersonalBestTime, TRACKED_BOSS_KEYS } from '../src/lib/trackedBosses.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app.js';
 import {
@@ -14,11 +14,10 @@ import { truncateAll } from './helpers.js';
 // profileCacheTags). Kept out of players.test.ts because seeding 125-127
 // PBs per scenario would make that file's setup unwieldy.
 //
-// Use distinct real tracked keys, excluding bare activities whose floors
-// exceed these synthetic times. Keep zulrah first for improvement assertions.
+// Use distinct real tracked keys, excluding activities whose floors exceed
+// the lowest synthetic time (60s). Keep zulrah first for improvement assertions.
 function syntheticBossPbs(count: number): Record<string, number> {
-  const excluded = new Set(['inferno', 'theatre of blood', 'yama', "phosani's nightmare"]);
-  const keys = ['zulrah', ...[...TRACKED_BOSS_KEYS].filter((key) => key !== 'zulrah' && !excluded.has(key))];
+  const keys = ['zulrah', ...[...TRACKED_BOSS_KEYS].filter((key) => key !== 'zulrah' && isReasonablePersonalBestTime(key, 60))];
   return Object.fromEntries(keys.slice(0, count).map((key, i) => [key, 60 + i]));
 }
 
