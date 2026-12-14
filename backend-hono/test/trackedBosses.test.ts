@@ -79,6 +79,13 @@ describe('isReasonablePersonalBestTime', () => {
     expect(isReasonablePersonalBestTime('the nightmare - fastest overall (6+ players)', 98.4)).toBe(true);
   });
 
+  it('rejects impossible Maggot King times', () => {
+    expect(isReasonablePersonalBestTime('maggot king', 37.8)).toBe(false);
+    expect(isReasonablePersonalBestTime('Maggot King', 44.9)).toBe(false);
+    expect(isReasonablePersonalBestTime('maggot king', 45)).toBe(true);
+    expect(isReasonablePersonalBestTime('maggot king', 54.6)).toBe(true);
+  });
+
   it('keeps ordinary positive PBs unconstrained unless an activity has a floor', () => {
     expect(isReasonablePersonalBestTime('zulrah', 12)).toBe(true);
     expect(isReasonablePersonalBestTime('zulrah', 0)).toBe(false);
