@@ -2,6 +2,12 @@ import { neon } from '@neondatabase/serverless';
 
 export type DatabaseRole = 'destructive-test' | 'seeded-staging';
 
+export class PlaceholderDatabaseError extends Error {
+  constructor() {
+    super('backend-hono/.env.test still has placeholder values. Copy the configured .env.test from the main checkout.');
+  }
+}
+
 type NeonIdentityRow = {
   projectId: string | null;
   branchId: string | null;
@@ -18,6 +24,11 @@ export async function assertDatabaseTarget(expectedRole: DatabaseRole): Promise<
   const expectedProjectId = process.env.PB_TRACKER_EXPECTED_PROJECT_ID;
   const expectedBranchId = process.env.PB_TRACKER_EXPECTED_BRANCH_ID;
   const connectionString = process.env.DATABASE_URL;
+
+  if (expectedRole === 'destructive-test' && connectionString &&
+      URL.parse(connectionString)?.hostname.toLowerCase() === 'test_branch_host') {
+    throw new PlaceholderDatabaseError();
+  }
 
   if (configuredRole !== expectedRole) {
     throw new Error(

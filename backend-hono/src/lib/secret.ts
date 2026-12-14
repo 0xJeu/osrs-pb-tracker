@@ -16,10 +16,11 @@ const syncRequestTimestamps = new Map<string, number[]>();
 
 // nowMs is injectable so tests can simulate the window passing without
 // real sleeps.
-export function isRateLimited(key: string, nowMs: number = Date.now(), limit = RATE_LIMIT_MAX_REQUESTS): boolean {
+export function isRateLimited(key: string, nowMs: number = Date.now(), limit = RATE_LIMIT_MAX_REQUESTS, mode: 'record' | 'check' = 'record'): boolean {
   const recent = (syncRequestTimestamps.get(key) ?? []).filter(
     (t) => nowMs - t < RATE_LIMIT_WINDOW_MS
   );
+  if (mode === 'check') return recent.length >= limit;
   if (recent.length === 0) {
     syncRequestTimestamps.delete(key);
   }

@@ -71,6 +71,13 @@
       "when": 1790734384861,
       "tag": "0009_heavy_lockheed",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797192770151,
+      "tag": "0010_mature_jack_flag",
+      "breakpoints": true
     }
   ]
 }

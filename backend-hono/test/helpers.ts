@@ -1,5 +1,6 @@
 import { db } from '../src/db/client.js';
 import {
+  clanEvents, clanMemberships, clanCodes, clans,
   feedback,
   installRecoveryCandidates,
   installRecoveryEvents,
@@ -13,16 +14,22 @@ import {
 } from '../src/db/schema.js';
 
 export async function truncateAll() {
-  await db.delete(recoveryAdminLoginLimits);
-  await db.delete(installRecoveryEvents);
-  await db.delete(syncAttempts);
-  await db.delete(playerInstallCredentialEvents);
-  await db.delete(playerInstallCredentials);
-  await db.delete(installRecoveryCandidates);
-  await db.delete(personalBests);
-  await db.delete(playerNameHistory);
-  await db.delete(players);
-  await db.delete(feedback);
+  await db.batch([
+    db.delete(clanEvents),
+    db.delete(clanMemberships),
+    db.delete(clanCodes),
+    db.delete(clans),
+    db.delete(recoveryAdminLoginLimits),
+    db.delete(installRecoveryEvents),
+    db.delete(syncAttempts),
+    db.delete(playerInstallCredentialEvents),
+    db.delete(playerInstallCredentials),
+    db.delete(installRecoveryCandidates),
+    db.delete(personalBests),
+    db.delete(playerNameHistory),
+    db.delete(players),
+    db.delete(feedback),
+  ]);
 }
 
 let counter = 0;
