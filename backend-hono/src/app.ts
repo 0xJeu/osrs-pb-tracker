@@ -21,6 +21,21 @@ function isClanRoute(path: string) {
     path.startsWith('/api/admin/recovery/clans');
 }
 
+const apiSecurityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+};
+
+app.use('/api/*', async (c, next) => {
+  await next();
+  const headers = c.res.headers;
+  for (const [name, value] of Object.entries(apiSecurityHeaders)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+});
+
 const publicCors = cors();
 app.use('/api/*', (c, next) => {
   const path = c.req.path;

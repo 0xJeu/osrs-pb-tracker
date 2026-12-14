@@ -447,3 +447,9 @@ rm -rf "$logs"
   the guarded target (the portal in production once available). Have receivers
   switch before resuming sharing, then send a test and redeliver failures.
   There is no overlap with the old secret.
+
+## Security headers
+
+HTML headers live in the repository root `vercel.json`. Add any new external
+origin the frontend loads to the appropriate CSP directive there.
+The `/api` middleware in `src/app.ts` supplies defaults and preserves route headers.
