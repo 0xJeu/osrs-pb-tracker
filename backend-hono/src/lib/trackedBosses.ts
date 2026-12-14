@@ -118,12 +118,18 @@ export function isTrackedBoss(boss: string): boolean {
  * exactly equal to that player's Doom delve PB. The fastest real time on
  * the board is 246s, so 180s leaves ample headroom. Group "The Nightmare"
  * variants stay unconstrained.
+ *
+ * Maggot King: a 37.8s row (median ~92s; the grandmaster speed task
+ * targets a sub-1:48 average) exactly equals the same player's Vardorvis PB,
+ * the same unpaired-PB leak from a different source boss. The next fastest
+ * board times are ~55-60s, so 45s leaves ample headroom.
  */
 const MIN_REASONABLE_SECONDS_BY_BOSS = new Map<string, number>([
   ['inferno', 60],
   ['theatre of blood', 300],
   ['yama', 90],
   ["phosani's nightmare", 180],
+  ['maggot king', 45],
 ]);
 
 export function isReasonablePersonalBestTime(boss: string, timeSeconds: number): boolean {
