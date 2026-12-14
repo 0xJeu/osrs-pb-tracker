@@ -36,7 +36,7 @@ const AVAILABLE_ICONS = new Set([
   'commander_zilyana', 'corporeal_beast', 'corrupted_gauntlet',
   'crazy_archaeologist', 'dagannoth_prime', 'dagannoth_rex',
   'dagannoth_supreme', 'deranged_archaeologist', 'doom_of_mokhaiotl', 'duke_sucellus',
-  'fortis_colosseum', 'fragment_of_seren', 'galvek', 'gauntlet',
+  'fortis_colosseum', 'fractured_archive', 'fragment_of_seren', 'galvek', 'gauntlet',
   'general_graardor', 'giant_mole', 'grotesque_guardians',
   'guardians_of_the_rift', 'hallowed_sepulchre', 'hespori', 'hueycoatl',
   'inferno', 'kalphite_queen', 'king_black_dragon', 'kraken', 'kreearra',
