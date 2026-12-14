@@ -33,6 +33,7 @@
     "@neondatabase/serverless": "^0.10.0",
     "@upstash/redis": "^1.39.0",
     "@vercel/functions": "^3.7.5",
+    "@vercel/og": "1.0.3",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.6.0"
   },
