@@ -26,6 +26,7 @@ const TRACKED_BOSS_PREFIXES = [
   'gauntlet',
   'duke sucellus',
   'fortis colosseum',
+  'fractured archive',
   'sol heredit',
   'grotesque guardians',
   'hespori',
