@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const config: {
   headers: { source: string; headers: { key: string; value: string }[] }[];
-  rewrites: { source: string; destination: string }[];
+  rewrites: { source: string; destination: string; has?: { value: string }[] }[];
 } = JSON.parse(readFileSync(path.resolve(__dirname, '../../vercel.json'), 'utf8'));
 
 describe('frontend cache policy', () => {
@@ -33,9 +33,25 @@ describe('frontend cache policy', () => {
         source: '/api/:path*',
         destination: 'https://osrs-pb-tracker-backend.vercel.app/api/:path*',
       },
+      {
+        source: '/player/:name',
+        has: [{ type: 'header', key: 'user-agent', value: '.*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|TelegramBot|WhatsApp|LinkedInBot).*' }],
+        destination: 'https://osrs-pb-tracker-backend.vercel.app/api/share/player/:name',
+      },
+      {
+        source: '/boss/:boss',
+        has: [{ type: 'header', key: 'user-agent', value: '.*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|TelegramBot|WhatsApp|LinkedInBot).*' }],
+        destination: 'https://osrs-pb-tracker-backend.vercel.app/api/share/boss/:boss',
+      },
       { source: '/((?!assets/).*)', destination: '/index.html' },
     ]);
-    const fallback = new RegExp('^' + config.rewrites[1].source + '$');
+    for (const rule of config.rewrites.slice(1, 3)) {
+      const bots = new RegExp(rule.has![0].value);
+      expect('Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)').toMatch(bots);
+      expect('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36')
+        .not.toMatch(bots);
+    }
+    const fallback = new RegExp('^' + config.rewrites[3].source + '$');
     expect('/assets/x.js').not.toMatch(fallback);
     expect('/').toMatch(fallback);
     expect('/boss/vorkath').toMatch(fallback);
