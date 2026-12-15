@@ -38,6 +38,7 @@ describe('frontend cache policy', () => {
     const fallback = new RegExp('^' + config.rewrites[1].source + '$');
     expect('/assets/x.js').not.toMatch(fallback);
     expect('/').toMatch(fallback);
+    expect('/boss/vorkath').toMatch(fallback);
     expect('/player/x').toMatch(fallback);
   });
 });
