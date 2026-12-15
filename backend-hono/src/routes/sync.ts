@@ -586,6 +586,11 @@ sync.post('/', async (c) => {
   } = resolved;
 
   if (!authorized) {
+    // A diagnostics-only request (skipped list, no PBs) must not start or
+    // advance install recovery; drop it like an unknown account.
+    if (entries.length === 0) {
+      return c.json({ ok: true, playerId: null, received: 0, updated: 0, syncAttemptId: null });
+    }
     if (bindingStatus === 'revoked') {
       const syncAttemptId = await recordSyncAttempt({
         playerId,

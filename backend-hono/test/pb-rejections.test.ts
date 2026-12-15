@@ -79,6 +79,24 @@ describe('PB rejection diagnostics', () => {
     ]);
   });
 
+  it('ignores a skipped-only sync from an unauthorized install', async () => {
+    expect((await sync({ Zulrah: 80 })).status).toBe(200);
+    const res = await app.request('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accountHash: 'rejections-account',
+        displayName: 'Spidermon',
+        installSecret: 'x'.repeat(20),
+        pbs: {},
+        skipped: [{ boss: 'Yama', seconds: 28.8, reason: 'phase_leak' }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).playerId).toBeNull();
+    expect(await rejectionRows()).toEqual([]);
+  });
+
   it('serves a 30-day summary to signed-in admins only', async () => {
     expect((await sync({ Yama: 28.8, Zulrah: 80 })).status).toBe(200);
 
