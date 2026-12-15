@@ -1,4 +1,3 @@
-import { CopyLinkButton } from './CopyLinkButton';
 import { useMemo, useState } from 'react';
 import type { PbEntry, PlayerPayload } from '../lib/api';
 import { hideAmbiguousBaseEntries } from '../lib/dedupe';
@@ -96,7 +95,6 @@ export function PlayerView({ state, navigate }: { state: PlayerState; navigate: 
         </div>
         <div className="pbt-titleline">
           <h1 className="pbt-display pbt-h3">{state.player.displayName}</h1>
-          <CopyLinkButton />
         </div>
       </div>
 

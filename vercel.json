@@ -29,16 +29,6 @@
       "source": "/api/:path*",
       "destination": "https://osrs-pb-tracker-backend.vercel.app/api/:path*"
     },
-    {
-      "source": "/player/:name",
-      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|TelegramBot|WhatsApp|LinkedInBot).*" }],
-      "destination": "https://osrs-pb-tracker-backend.vercel.app/api/share/player/:name"
-    },
-    {
-      "source": "/boss/:boss",
-      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|TelegramBot|WhatsApp|LinkedInBot).*" }],
-      "destination": "https://osrs-pb-tracker-backend.vercel.app/api/share/boss/:boss"
-    },
     { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ]
 }

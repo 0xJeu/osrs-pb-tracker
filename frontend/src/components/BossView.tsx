@@ -1,4 +1,3 @@
-import { CopyLinkButton } from './CopyLinkButton';
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import type { LeaderboardPage, LeaderboardRow } from '../lib/api';
 import { isLoaded, type LoadState } from '../lib/loadState';
@@ -183,10 +182,7 @@ export function BossView({
           <button type="button" onClick={() => navigate({ name: 'home' })}>Home</button> /{' '}
           <button type="button" onClick={() => navigate({ name: 'leaderboards' })}>Leaderboards</button>
         </div>
-        <div className="pbt-titleline">
-          <h2 className="pbt-display pbt-h2">{titleParts.primary}</h2>
-          <CopyLinkButton />
-        </div>
+        <h2 className="pbt-display pbt-h2">{titleParts.primary}</h2>
         {titleParts.secondary && <span className="meta">{titleParts.secondary}</span>}
       </div>
 
