@@ -47,7 +47,7 @@ it('keeps both lookup tags on ambiguous highlight fallback and omits the raw nam
   expect(response.status).toBe(200);
   expect(response.headers.get('Vercel-Cache-Tag')).toBe('player-name:duplicate,boss:vorkath');
   const html = await response.text();
-  expect(html).toContain('Vorkath · Leader · 0:42 · Rank #1');
+  expect(html).toContain('Vorkath leaderboard - OSRS PB Tracker');
   expect(html).not.toContain('Duplicate');
 });
 
@@ -65,7 +65,7 @@ it('shares a player summary using the resolved display name and best visible ran
   expect(response.headers.get('Vercel-Cache-Tag')).toBe('player:1');
   const html = await response.text();
   expect(html).toContain('New Name · OSRS PB Tracker');
-  expect(html).toContain('New Name: best #1 Zulrah, 2 PBs, 2 top 25');
+  expect(html).not.toContain('og:image:alt');
   expect(html).toMatch(/\/api\/share\/player\/New%20Name\/card\.png\?v=[a-f0-9]{10}"/);
   expect(html).not.toContain('Old%20Name');
 });

@@ -113,7 +113,8 @@ it('keeps base raids visible, taking the lowest rank and then earliest boss key'
   expect(summary).toEqual({ displayName: card.displayName, count: 4, top25: 3, best: base });
   expect(playerSummary(card.displayName, [])).toBeUndefined();
   const html = shareHtml(summary, '/player/Tie%20Tester%20B');
-  expect(html).toContain('property="og:image:alt" content="Tie Tester B: best #1 Chambers Of Xeric, 4 PBs, 3 top 25"');
+  expect(html).toContain('property="og:title" content="Tie Tester B · OSRS PB Tracker"');
+  expect(html).not.toContain('og:image:alt');
 });
 
 it.each([
