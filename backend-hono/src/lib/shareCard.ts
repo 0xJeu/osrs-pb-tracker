@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isTrackedBoss } from './trackedBosses.js';
 
 export const origin = 'https://www.osrspb.com';
 
@@ -170,7 +171,8 @@ export function cardVersion(card: Card, design = CARD_DESIGN_VERSION): string {
 }
 
 export function playerSummary(displayName: string, pbs: Pb[]): Summary | undefined {
-  const visible = hideAmbiguousBaseEntries(pbs, pb => pb.boss);
+  // Old rows for untracked bosses (e.g. Dagannoth Prime) stay in the DB; the site hides them, so the card must too.
+  const visible = hideAmbiguousBaseEntries(pbs.filter(pb => isTrackedBoss(pb.boss)), pb => pb.boss);
   if (!visible.length) return;
   const ranked = [...visible].sort((a, b) => a.rank - b.rank || a.boss.localeCompare(b.boss));
   return {
