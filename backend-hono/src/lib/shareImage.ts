@@ -105,7 +105,7 @@ export function statsText(count: number, top25: number) {
   return top25 ? [String(count), label, String(top25), 'in top 25'] : [`${count} ${label} tracked`];
 }
 
-function artwork(banner: string, darken: boolean) {
+function artwork(banner: string, nameRight: number) {
   const area = layer(0, 0, 1200, 444);
   return box({
     ...area, overflow: 'hidden', backgroundImage: 'linear-gradient(100deg,#0c0c0e 30%,#391515 100%)',
@@ -118,7 +118,10 @@ function artwork(banner: string, darken: boolean) {
     box({
       ...area, backgroundImage: 'linear-gradient(180deg,rgba(12,12,14,0) 72%,rgba(12,12,14,.55) 100%)',
     }, null),
-    darken && box({ ...layer(0, 100, 1200, 190), backgroundColor: 'rgba(12,12,14,.6)' }, null),
+    nameRight > 480 && box({
+      ...area,
+      backgroundImage: `linear-gradient(90deg,rgba(12,12,14,.6) ${nameRight}px,rgba(12,12,14,0) ${nameRight + 240}px)`,
+    }, null),
     box({
       ...layer(1016, 385, 170, 43), backgroundColor: 'rgba(12,12,14,.78)', color: '#e8e0d6',
       fontSize: 31, alignItems: 'center', justifyContent: 'center',
@@ -148,7 +151,7 @@ async function summaryContent(card: Summary, fonts: Font[], banner?: string) {
   return box({
     width: 1200, height: 630, backgroundColor: '#0c0c0e', color: 'white', lineHeight: 1, whiteSpace: 'nowrap',
   }, [
-    banner && artwork(banner, 52 + nameWidth > 480),
+    banner && artwork(banner, 52 + Math.min(nameWidth, 1096)),
     box({
       ...layer(60, 46, 1080, 62), ...bold, alignItems: 'center', fontSize: 44, letterSpacing: 2,
     }, 'OSRSPB.COM'),
