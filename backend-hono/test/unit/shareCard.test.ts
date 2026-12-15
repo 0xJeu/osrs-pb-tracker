@@ -73,6 +73,29 @@ it.each([
 
 const card = { displayName: 'Tie Tester B', boss: 'vorkath', timeSeconds: 58.2, rank: 2 };
 
+const summary = { displayName: card.displayName, count: 4, top25: 2, best: card };
+const leader = { ...card, rank: 1, total: 8 };
+const playerPath = '/player/Tie%20Tester%20B';
+
+it.each([
+  ['best time', summary, { ...summary, best: { ...card, timeSeconds: 55 } }, playerPath],
+  ['top25', summary, { ...summary, top25: 3 }, playerPath],
+  ['count', summary, { ...summary, count: 5 }, playerPath],
+  ['leader time', leader, { ...leader, timeSeconds: 55 }, '/boss/vorkath'],
+  ['highlight rank', card, { ...card, rank: 3 }, '/boss/vorkath', card.displayName],
+] as const)('changes both image URLs with %s', (_, before, after, path, highlight) => {
+  const images = (html: string) => Array.from(
+    html.matchAll(/"(?:og|twitter):image" content="([^"]+)"/g), match => match[1].replaceAll('&amp;', '&'),
+  );
+  const oldUrls = images(shareHtml(before, path, highlight));
+  const newUrls = images(shareHtml(after, path, highlight));
+  expect(newUrls[0]).not.toBe(oldUrls[0]);
+  for (const urls of [oldUrls, newUrls]) {
+    expect(urls).toEqual([urls[0], urls[0]]);
+    expect(urls[0]).toMatch(highlight ? /[?]highlight=Tie%20Tester%20B&v=[a-f0-9]{10}$/ : /[?]v=[a-f0-9]{10}$/);
+  }
+});
+
 it('keeps base raids visible, taking the lowest rank and then earliest boss key', () => {
   const base = { ...card, boss: 'chambers of xeric', rank: 1 };
   const variant = { ...base, boss: 'chambers of xeric - challenge mode' };
