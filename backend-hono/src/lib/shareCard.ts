@@ -201,28 +201,17 @@ function escapeHtml(value: string) {
 const site = 'OSRS PB Tracker';
 export const missingHtml = `<!doctype html><title>${site}</title><meta property="og:title" content="${site}">`;
 
-function metadata(card: Card) {
-  if ('best' in card) {
-    const { displayName, best, count, top25 } = card;
-    return {
-      title: `${displayName} · ${site}`,
-      alt: `${displayName}: best #${best.rank} ${bossFamily(best.boss)}, ${count} PBs, ${top25} top 25`,
-    };
-  }
+function cardTitle(card: Card) {
+  if ('best' in card) return `${card.displayName} · ${site}`;
   const boss = titleCase(card.boss);
-  const time = formatTime(card.timeSeconds);
-  return {
-    title: card.total === undefined
-      ? `${card.displayName} - ${boss} PB ${time}`
-      : `${boss} leaderboard - ${site}`,
-    alt: `${boss} · ${card.displayName} · ${time} · Rank #${card.rank}`,
-  };
+  return card.total === undefined
+    ? `${card.displayName} - ${boss} PB ${formatTime(card.timeSeconds)}`
+    : `${boss} leaderboard - ${site}`;
 }
 
+// No og:image:alt: Discord draws an "ALT" badge over the card's rank (Steph, 2026-12-15).
 export function shareHtml(card: Card, path: string, highlight?: string) {
-  const meta = metadata(card);
-  const title = escapeHtml(meta.title);
-  const alt = escapeHtml(meta.alt);
+  const title = escapeHtml(cardTitle(card));
   const page = escapeHtml(canonicalUrl(path, highlight));
   const image = escapeHtml(cardUrl(card, path, highlight));
   return `<!doctype html>
@@ -236,7 +225,6 @@ export function shareHtml(card: Card, path: string, highlight?: string) {
 <meta property="og:image" content="${image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${alt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${image}">
 <meta name="theme-color" content="#ff981f">
