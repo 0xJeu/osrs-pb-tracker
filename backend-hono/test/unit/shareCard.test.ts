@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  playerSummary, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
+  BOSS_BANNERS, bossFamily, playerSummary, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
 } from '../../src/lib/shareCard.js';
-import { loadIcon, renderCard } from '../../src/lib/shareImage.js';
+import { loadBanner, loadIcon, renderCard } from '../../src/lib/shareImage.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -45,13 +47,27 @@ const card = { displayName: 'Tie Tester B', boss: 'vorkath', timeSeconds: 58.2, 
 it('keeps base raids visible, taking the lowest rank and then earliest boss key', () => {
   const base = { ...card, boss: 'chambers of xeric', rank: 1 };
   const variant = { ...base, boss: 'chambers of xeric - challenge mode' };
-  const summary = playerSummary(card.displayName, [card, variant, base, { ...card, boss: 'zulrah', rank: 3 }])!;
-  expect(summary).toEqual({ displayName: card.displayName, count: 4, firsts: 2, rows: [base, variant, card] });
-  expect(playerSummary(card.displayName, [card])?.rows).toEqual([card]);
+  const summary = playerSummary(card.displayName, [
+    { ...card, rank: 25 }, variant, base, { ...card, boss: 'zulrah', rank: 26 },
+  ])!;
+  expect(summary).toEqual({ displayName: card.displayName, count: 4, top25: 3, best: base });
   expect(playerSummary(card.displayName, [])).toBeUndefined();
   const html = shareHtml(summary, '/player/Tie%20Tester%20B');
-  expect(html).toContain('property="og:title" content="Tie Tester B - OSRS PB Tracker"');
-  expect(html).toContain('property="og:description" content="4 PBs tracked, 2 #1 ranks. Best: Chambers Of Xeric 0:58.20 (#1)."');
+  expect(html).toContain('property="og:image:alt" content="Tie Tester B: best #1 Chambers Of Xeric, 4 PBs, 3 top 25"');
+});
+
+it.each([
+  ['doom of mokhaiotl - delve 8', 'Doom Of Mokhaiotl'],
+  ['tombs of amascut - expert mode - team size 8', 'Tombs Of Amascut'],
+  ['vorkath', 'Vorkath'],
+])('shows the family for %s', (boss, expected) => {
+  expect(bossFamily(boss)).toBe(expected);
+});
+
+it('mirrors every frontend boss banner', async () => {
+  const source = await readFile('../frontend/src/lib/bossBanners.ts', 'utf8');
+  const entries = source.matchAll(/^\s*(\w+): '(\/banners\/[^']+)'/gm);
+  expect(BOSS_BANNERS).toEqual(Object.fromEntries(Array.from(entries, ([, slug, path]) => [slug, path])));
 });
 
 it('escapes all five HTML delimiters in metadata and encodes URL components', () => {
@@ -61,13 +77,17 @@ it('escapes all five HTML delimiters in metadata and encodes URL components', ()
   expect(html).toContain('card.png?highlight=Tie%20Tester%20B');
 });
 
-it('describes a PB and the leaderboard with the exact titles and descriptions', () => {
-  const pb = shareHtml(card, '/boss/vorkath', card.displayName);
-  expect(pb).toContain('property="og:title" content="Tie Tester B - Vorkath PB 0:58.20"');
-  expect(pb).toContain('property="og:description" content="Rank #2 on the Vorkath leaderboard. OSRS PB Tracker."');
-  const board = shareHtml({ ...card, rank: 1, total: 8 }, '/boss/vorkath');
-  expect(board).toContain('property="og:title" content="Vorkath leaderboard - OSRS PB Tracker"');
-  expect(board).toContain('property="og:description" content="#1 Tie Tester B in 0:58.20. 8 players ranked."');
+it.each([
+  ['Tie Tester B · OSRS PB Tracker', shareHtml(playerSummary(card.displayName, [card])!, '/player/Tie%20Tester%20B')],
+  ['Tie Tester B - Vorkath PB 0:58.20', shareHtml(card, '/boss/vorkath', card.displayName)],
+  ['Vorkath leaderboard - OSRS PB Tracker', shareHtml({ ...card, rank: 1, total: 8 }, '/boss/vorkath')],
+])('shares only a title and image for %s', (title, html) => {
+  expect(html).toContain(`<title>${title}</title>`);
+  expect(html).toContain(`property="og:title" content="${title}"`);
+  expect(html).toContain(`name="twitter:title" content="${title}"`);
+  expect(html).toContain('property="og:image"');
+  expect(html).toContain('name="twitter:card" content="summary_large_image"');
+  expect(html).not.toMatch(/og:description|twitter:description|og:site_name|name="description"/);
 });
 
 it.each([
@@ -93,16 +113,57 @@ it('rejects the SPA fallback once per asset', async () => {
   expect(warn).toHaveBeenCalledWith('/boss-icons/nex.png');
 });
 
-it('renders boss and summary PNGs offline with Geist and monograms', async () => {
+function expectPng(png: Buffer) {
+  expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  expect(png.toString('ascii', 12, 16)).toBe('IHDR');
+  expect(png.readUInt32BE(16)).toBe(1200);
+  expect(png.readUInt32BE(20)).toBe(630);
+}
+
+it('preserves the offline boss PNG from 439cea4', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const png = Buffer.from(await renderCard(card));
+  expectPng(png);
+  expect(createHash('sha256').update(png).digest('hex')).toBe(
+    'd0d1037255a1411b2aa255c9ab1010d64f8b45701714fdaad96ae4b43505974f',
+  );
+});
+
+it('renders a plain player PNG offline with Geist', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const rows = ['zulrah', 'tombs of amascut - expert mode - team size 8', 'vorkath']
-    .map(boss => ({ ...card, boss }));
-  for (const input of [card, playerSummary(card.displayName, rows)!]) {
-    const png = Buffer.from(await renderCard(input));
-    expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-    expect(png.readUInt32BE(16)).toBe(1200);
-    expect(png.readUInt32BE(20)).toBe(630);
-  }
-  expect(warn).toHaveBeenCalledTimes(5); // Two fonts and three distinct icons.
+  const summary = playerSummary('WWWWWWWWWWWW', [{ ...card, rank: 40 }])!;
+  expectPng(Buffer.from(await renderCard(summary)));
+  expect(warn).toHaveBeenCalledWith('/banners/vorkath.png');
+});
+
+it('renders a player PNG with a tiny PNG banner', async () => {
+  const tiny = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC', 'base64');
+  vi.stubGlobal('fetch', async () => new Response(tiny, { headers: { 'Content-Type': 'image/png' } }));
+  const summary = playerSummary(card.displayName, [{ ...card, boss: 'zulrah' }])!;
+  const rendered = Buffer.from(await renderCard(summary));
+  expectPng(rendered);
+  expect(await loadBanner('zulrah')).toBe('data:image/png;base64,' + tiny.toString('base64'));
+});
+
+it('accepts only image/jpeg for jpg banners', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } }))
+    .mockResolvedValueOnce(new Response('png', { headers: { 'Content-Type': 'image/png' } }));
+  vi.stubGlobal('fetch', fetch);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(await loadBanner('theatre of blood - hard mode')).toBe('data:image/jpeg;base64,anBlZw==');
+  expect(await loadBanner('chambers of xeric')).toBeUndefined();
+  expect(await loadBanner('chambers of xeric')).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it('skips GIF and missing banners without fetching', async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  expect(await loadBanner('wintertodt')).toBeUndefined();
+  expect(await loadBanner('unknown')).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
 });

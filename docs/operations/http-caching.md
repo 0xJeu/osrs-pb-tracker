@@ -57,7 +57,8 @@ copies remain valid for their URLs.
 The root `vercel.json` checks the User-Agent after the API proxy rule. Two
 rewrites send known crawlers (including Discordbot) on `/player/:name` and
 `/boss/:boss` to the backend share routes, preserving the highlight query.
-Human visitors still load the SPA.
+Human visitors still load the SPA. Player, boss and highlight previews use
+title-only crawler HTML with an image and no description or site name.
 
 Crawler HTML keeps the backend's tagged edge cache but sets
 `CDN-Cache-Control: no-store` so the website proxy cannot serve that HTML
@@ -67,7 +68,10 @@ cache tags so a sync purges stale cards at the backend edge.
 
 Each backend instance fetches RuneScape Chat fonts and boss icons from
 `https://www.osrspb.com` and caches successes and failures. Missing assets
-use Geist or a monogram.
+use Geist or a monogram. Player cards fetch the best PB's boss banner from
+`/banners/*` on our own origin. PNG and JPEG are accepted. GIFs are skipped,
+and failed fetches are cached per instance. Missing, skipped or failed banners
+leave a plain dark background.
 
 To roll back, remove the two `has` rewrites from the root `vercel.json`.
 Crawlers will get `index.html` again. The additive backend routes can stay.
