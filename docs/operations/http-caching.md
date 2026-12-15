@@ -54,28 +54,10 @@ copies remain valid for their URLs.
 
 ## Share cards and crawler previews
 
-Crawler previews are dark. Everyone, including bots, gets the SPA on
-`/player/:name` and `/boss/:boss`. The Copy link buttons are hidden.
-Check HTML and PNGs directly through `/api/share/`.
-
-To enable previews, insert these two User-Agent rules into the root
-`vercel.json` rewrites array between the API proxy and the SPA fallback.
-Vercel forwards the query string, including `highlight`.
-
-```json
-[
-  {
-    "source": "/player/:name",
-    "has": [{ "type": "header", "key": "user-agent", "value": ".*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|TelegramBot|WhatsApp|LinkedInBot).*" }],
-    "destination": "https://osrs-pb-tracker-backend.vercel.app/api/share/player/:name"
-  },
-  {
-    "source": "/boss/:boss",
-    "has": [{ "type": "header", "key": "user-agent", "value": ".*(Discordbot|Twitterbot|Slackbot|facebookexternalhit|TelegramBot|WhatsApp|LinkedInBot).*" }],
-    "destination": "https://osrs-pb-tracker-backend.vercel.app/api/share/boss/:boss"
-  }
-]
-```
+The root `vercel.json` checks the User-Agent after the API proxy rule. Two
+rewrites send known crawlers (including Discordbot) on `/player/:name` and
+`/boss/:boss` to the backend share routes, preserving the highlight query.
+Human visitors still load the SPA.
 
 Crawler HTML keeps the backend's tagged edge cache but sets
 `CDN-Cache-Control: no-store` so the website proxy cannot serve that HTML
