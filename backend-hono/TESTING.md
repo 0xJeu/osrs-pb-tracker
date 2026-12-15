@@ -427,6 +427,92 @@ unset spaced CLAN_CODE CLAN_API_KEY CLAN_SIGNING_SECRET CLAN_WEBHOOK_SIGNING_MAS
 rm -rf "$logs"
 ```
 
+### Clan portal API
+
+`CLAN_PORTAL_SESSION_SECRET` signs seven-day owner cookies. Use a separate
+base64 key of at least 32 random bytes. Without it or a valid webhook signing
+master key every portal route returns 503. Forwarding may stay off during
+setup. Only test and redelivery require it.
+
+Run this in Bash with jq from this job’s `backend-hono/` on the isolated
+destructive-test branch. Skip the old job 009 checkout path and follow
+“Drive it yourself” above through the guarded migration, exporting the
+following **before** starting `npm run dev:test`. The guarded launcher loads
+`.env.test` with override enabled, so make sure it doesn't override these
+local values with empty strings or placeholders. Use the same backend
+startup block to set `base`, `logs` and the PIDs. Skip the script-created
+clan and receiver startup. Keep keys and cookie jars out of captured output.
+
+```bash
+export CLAN_PORTAL_SESSION_SECRET="$(openssl rand -base64 32)"
+# Start npm run dev:test as above, then run:
+portal() {
+  local endpoint=$1
+  shift
+  curl -sS "$base/portal/$endpoint" -H 'X-PBT-Portal: 1' -H 'Content-Type: application/json' \
+    -b "$logs/owner" -c "$logs/owner" "$@"
+}
+oversight() {
+  local endpoint=$1
+  shift
+  curl -sS "$base/admin/recovery/$endpoint" -H 'Content-Type: application/json' \
+    -b "$logs/admin" -c "$logs/admin" "$@"
+}
+signin() {
+  jq -nc --arg key "$owner" '{ownerKey:$key}' | portal login --data-binary @-
+}
+me() {
+  curl -sS -w '\nHTTP %{http_code}\n' "$base/clan/v1/me" -H "Authorization: Bearer $api_key"
+}
+request=$(portal requests -d '{"name":"Clan Europe!","womUrl":"https://wiseoldman.net/groups/1555"}')
+rid=$(jq -er .requestId <<<"$request")
+owner=$(jq -er .ownerKey <<<"$request")
+jq 'del(.ownerKey)' <<<"$request"
+jq -nc '{username:"admin",password:env.RECOVERY_ADMIN_PASSWORD}' | oversight login --data-binary @-
+oversight clans/requests
+approved=$(oversight "clans/requests/$rid/approve" -d '{}')
+cid=$(jq -er .clan.id <<<"$approved")
+signin
+detail=$(portal clan)
+jq 'del(.clan.signingSecret)' <<<"$detail"
+secret=$(jq -er .clan.signingSecret <<<"$detail")
+node --import tsx scripts/fake-clan-receiver.ts --port 4100 --secret "$secret" >"$logs/receiver.log" 2>&1 &
+receiver_pid=$!
+portal clan -X PATCH -d '{"webhookUrl":"http://127.0.0.1:4100/pb"}' | jq 'del(.clan.signingSecret)'
+api_key=$(portal clan/rotate-api-key -X POST | jq -er .apiKey)
+portal clan/test -X POST
+# After background delivery, expect VALID webhook.test
+tail "$logs/receiver.log"
+owner=$(oversight "clans/requests/$rid/reset-owner-key" -X POST | jq -er .ownerKey)
+portal session -i                         # 401
+signin
+portal clan -X DELETE -d '{"confirmSlug":"clan-europe"}'
+me                                        # 401
+oversight "clans/$cid/restore" -X POST
+me                                        # 200
+portal clan -X DELETE -d '{"confirmSlug":"clan-europe"}'
+oversight "clans/$cid/purge" -X POST -i    # 409 PURGE_TOO_EARLY
+npm run -s clans:test -- age-deleted --slug clan-europe --days 31
+oversight "clans/$cid/purge" -X POST      # purged true
+oversight clans                           # clan absent
+kill "$receiver_pid" "$backend_pid" "$npm_pid"
+unset owner request api_key secret detail CLAN_PORTAL_SESSION_SECRET
+```
+
+For a dark check restart the guarded backend without the portal secret.
+`curl -i "$base/portal/session"` should return 503 `NOT_CONFIGURED`. Stop
+the restarted processes by their new PIDs.
+
+To roll back portal access, unset `CLAN_PORTAL_SESSION_SECRET` and redeploy.
+All portal routes return 503 with data intact. A code rollback to the previous
+commit leaves `clan_requests` and the nullable `suspended_by`,
+`legacy_url_challenge_hash` and `deleted_at` columns in place. Old code ignores
+them. Deleted clans stay dark for sync and delivery because they are not
+active, but their API keys authenticate again because old code refuses only
+suspended clans. Keep forwarding off during that rollback. Manually dropping
+`clan_requests` and those three columns is Steph-only and never required for
+a code rollback.
+
 ### Rollback and rotation
 
 - To stop all sharing, unset `CLAN_FORWARDING_ENABLED` in Vercel and redeploy.
@@ -438,13 +524,15 @@ rm -rf "$logs"
 - For a leaked test credential run `npm run -s clans:test -- rotate-api-key --slug drive-clan`,
   `rotate-signing-secret` or `rotate-code` with the same slug argument. Use
   `clans:staging` for seeded staging. Replace the affected credential in the
-  receiver or client immediately. The script refuses production, which has
-  no clans until portal self-rotation ships.
+  receiver or client immediately. The script refuses production. Owners use
+  `POST /api/portal/clan/rotate-api-key`, `POST /api/portal/clan/rotate-signing-secret`
+  and `POST /api/portal/clan/rotate-code`. A newly approved owner must rotate
+  the API key once to obtain a usable key.
 - For a leaked master key, disable forwarding first. Replace
   `CLAN_WEBHOOK_SIGNING_MASTER_KEY` with a fresh base64 value from at least
   32 random bytes and restart or redeploy. Every signing secret changes.
   Issue each clan its new secret securely using signing-secret rotation on
-  the guarded target (the portal in production once available). Have receivers
+  the guarded target (the portal in production). Have receivers
   switch before resuming sharing, then send a test and redeliver failures.
   There is no overlap with the old secret.
 

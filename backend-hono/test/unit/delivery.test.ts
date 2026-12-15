@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { verifyPbTrackerWebhook } from '../../scripts/fake-clan-receiver.js';
 import { expiryCutoff, isExpired, nextDeliveryState } from '../../src/lib/clanState.js';
 import {
-  blockedAddress, sendWebhook, signingSecret, signWebhook, validateWebhookUrl, webhookTarget,
+  blockedAddress, getChallenge, sendWebhook, signingSecret, signWebhook, validateWebhookUrl, webhookTarget,
 } from '../../src/lib/clanTransport.js';
 
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -97,4 +97,24 @@ it('uses an inclusive 72-hour cutoff before background claims', () => {
   expect(expiryCutoff(now)).toEqual(new Date('2026-12-10T18:04:05.123Z'));
   expect(isExpired(new Date(+expiryCutoff(now) + 1), now)).toBe(false);
   expect(isExpired(expiryCutoff(now), now)).toBe(true);
+});
+
+it('blocks Teredo and local-use NAT64 without blocking adjacent ranges', async () => {
+  const teredo = '2001:0:4136:e378:8000:63bf:3fff:fdd2';
+  for (const ip of [teredo, '2001::1', '64:ff9b:1::a00:5', '64:ff9b:1:ffff::1']) {
+    expect.soft(blockedAddress(ip), ip).toBe(true);
+  }
+  for (const ip of ['2001:4860:4860::8888', '2001:db8::1', '64:ff9b:2::1']) {
+    expect(blockedAddress(ip), ip).toBe(false);
+  }
+  const result = await sendWebhook('https://bot.example.com', '', {}, 500,
+    async () => [{ address: teredo, family: 6 }]);
+  expect(result.error).toBe('blocked_address');
+});
+
+it('checks DNS once at connect time for challenge reads', async () => {
+  const lookup = vi.fn(async () => [{ address: '2001::1', family: 6 }]);
+  const result = await getChallenge('https://legacy.example.com/.well-known/pb-tracker-clan-challenge.txt', 500, lookup);
+  expect(result.error).toBe('blocked_address');
+  expect(lookup).toHaveBeenCalledTimes(1);
 });
