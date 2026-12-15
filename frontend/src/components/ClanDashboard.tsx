@@ -162,18 +162,20 @@ export function ClanDashboard({ run, busy, logout, deleted, clearError }: Props)
           <button className="pbt-chip" onClick={() => act(() => loadEvents(filter))}>Refresh</button>
           <button className="pbt-chip" onClick={() => redeliver()}>Redeliver all dead letters</button>
         </div>
-        <div className="clan-scroll"><table>
-          <thead><tr>
-            <th>Sequence</th><th>Type</th><th>Timestamp</th><th>Player</th><th>Status</th>
-            <th>Attempts</th><th>Last HTTP status</th><th>Last error</th><th>Action</th>
-          </tr></thead>
-          <tbody>{events?.events.map(e => <tr key={e.id}>
-            <td>{e.sequence}</td><td>{e.type}</td><td>{formatDate(e.timestamp)}</td><td>{e.data.player?.displayName}</td>
-            <td>{e.delivery.status}</td><td>{e.delivery.attempts}</td>
-            <td>{e.delivery.lastHttpStatus}</td><td>{e.delivery.lastError}</td>
-            <td>{e.delivery.status === 'dead_letter' && <button className="pbt-chip" onClick={() => redeliver(e.id)}>Redeliver</button>}</td>
-          </tr>)}</tbody>
-        </table></div>
+        {events && (events.events.length === 0
+          ? !busy && <p role="status">{filter === 'all' ? 'No events yet.' : 'No events with this status.'}</p>
+          : <div className="clan-scroll"><table>
+              <thead><tr>
+                <th>Sequence</th><th>Type</th><th>Timestamp</th><th>Player</th><th>Status</th>
+                <th>Attempts</th><th>Last HTTP status</th><th>Last error</th><th>Action</th>
+              </tr></thead>
+              <tbody>{events.events.map(e => <tr key={e.id}>
+                <td>{e.sequence}</td><td>{e.type}</td><td>{formatDate(e.timestamp)}</td><td>{e.data.player?.displayName}</td>
+                <td>{e.delivery.status}</td><td>{e.delivery.attempts}</td>
+                <td>{e.delivery.lastHttpStatus}</td><td>{e.delivery.lastError}</td>
+                <td>{e.delivery.status === 'dead_letter' && <button className="pbt-chip" onClick={() => redeliver(e.id)}>Redeliver</button>}</td>
+              </tr>)}</tbody>
+            </table></div>)}
         {events?.nextAfter != null && <button className="pbt-chip" onClick={() => act(() => loadEvents(filter, events.nextAfter!))}>Load more</button>}
       </>}
       {tab === 'Danger zone' && <div className="recovery-form">

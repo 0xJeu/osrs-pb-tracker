@@ -212,6 +212,8 @@ it('loads events only when opened and requeues dead letters', async () => {
   await screen.findByText(name);
   expect(fetch).toHaveBeenCalledTimes(2);
   await click('Events');
+  expect(await screen.findByText('No events yet.')).toHaveAttribute('role', 'status');
+  expect(screen.queryByRole('table')).toBeNull();
   await click('Redeliver all dead letters');
   await screen.findByText('Requeued 0 event(s).');
   expect(fetch.mock.calls[2][0]).toMatch(/^\/api\/portal\/clan\/events\?/);
@@ -243,6 +245,15 @@ it('reloads the session after a missing clan and signs out from the deleted view
   await click('Sign out');
   await screen.findByLabelText('Owner key');
   expect(fetch).toHaveBeenLastCalledWith('/api/portal/logout', expect.objectContaining({ method: 'POST' }));
+});
+
+it('replaces the table when no events match the selected status', async () => {
+  approved(Response.json({ events: [], nextAfter: null }), Response.json({ events: [], nextAfter: null }));
+  await click('Events');
+  await screen.findByText('No events yet.');
+  fill('Status', 'dead_letter');
+  expect(await screen.findByText('No events with this status.')).toHaveAttribute('role', 'status');
+  expect(screen.queryByRole('table')).toBeNull();
 });
 
 it('filters and pages events, then redelivers only the selected event', async () => {
