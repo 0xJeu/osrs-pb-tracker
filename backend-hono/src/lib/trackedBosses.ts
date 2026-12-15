@@ -78,6 +78,14 @@ for (const team of ['solo', '2 players', '3 players', '4 players', '5 players', 
   trackedBossKeys.add(`nightmare - fastest overall (${team})`);
 }
 
+// Personal scoreboard completion records (Overall + 8 encounters x 1-8 players).
+// Keep in step with the frontend TFA_PERSONAL_BEST_PATTERN.
+for (const encounter of ['', 'archive guardian', 'ezekiel', 'bork and the smorks', 'moia', 'dreadnoth the jellied', "the dagon'hai", 'xarth', 'ocellus']) {
+  for (let size = 1; size <= 8; size++) {
+    trackedBossKeys.add(`fractured archive - ${encounter ? `${encounter} - ` : ''}fastest overall (${size} player)`);
+  }
+}
+
 export const TRACKED_BOSS_KEYS: ReadonlySet<string> = trackedBossKeys;
 const MIN_NORMAL_FLOAT32 = 1.1754943508222875e-38;
 const MAX_FLOAT32 = 3.4028234663852886e38;

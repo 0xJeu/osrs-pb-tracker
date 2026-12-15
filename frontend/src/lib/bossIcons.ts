@@ -12,6 +12,7 @@
  * bundle) falls back to a text monogram in the caller.
  */
 const ALIASES: Record<string, string> = {
+  tfa: 'fractured_archive',
   'duke_sucellus_(awakened)': 'duke_sucellus',
   'leviathan_(awakened)': 'leviathan',
   'vardorvis_(awakened)': 'vardorvis',
