@@ -43,11 +43,11 @@ it('keeps both lookup tags on ambiguous highlight fallback and omits the raw nam
   expect(response.status).toBe(200);
   expect(response.headers.get('Vercel-Cache-Tag')).toBe('player-name:duplicate,boss:vorkath');
   const html = await response.text();
-  expect(html).toContain('#1 Leader in 0:42. 5 players ranked.');
+  expect(html).toContain('Vorkath · Leader · 0:42 · Rank #1');
   expect(html).not.toContain('Duplicate');
 });
 
-it('shares a player summary using the resolved display name and best visible time', async () => {
+it('shares a player summary using the resolved display name and best visible rank', async () => {
   vi.spyOn(players, 'request').mockResolvedValue(Response.json({
     displayName: 'New Name',
     pbs: [
@@ -60,8 +60,8 @@ it('shares a player summary using the resolved display name and best visible tim
   expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
   expect(response.headers.get('Vercel-Cache-Tag')).toBe('player:1');
   const html = await response.text();
-  expect(html).toContain('New Name - OSRS PB Tracker');
-  expect(html).toContain('2 PBs tracked, 1 #1 ranks. Best: Zulrah 0:48 (#1).');
+  expect(html).toContain('New Name · OSRS PB Tracker');
+  expect(html).toContain('New Name: best #1 Zulrah, 2 PBs, 2 top 25');
   expect(html).toContain('/api/share/player/New%20Name/card.png');
   expect(html).not.toContain('Old%20Name');
 });
