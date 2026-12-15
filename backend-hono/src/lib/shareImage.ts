@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import satori, { init, type Font } from 'satori/standalone';
-import { bossBanner, bossFamily, formatTime, origin, resolveBossSlug, titleCase, type BossCard, type Card, type Summary } from './shareCard.js';
+import { bossBanner, bossFamily, bossVariant, formatTime, origin, resolveBossSlug, titleCase, type BossCard, type Card, type Summary } from './shareCard.js';
 
 const assets = new Map<string, Promise<ArrayBuffer | undefined>>();
 
@@ -79,46 +79,107 @@ export async function loadBanner(boss: string) {
   }
 }
 
-function stat(value: string, label: string) {
+function layer(left: number, top: number, width: number, height: number) {
+  return { position: 'absolute', left, top, width, height };
+}
+
+async function measure(text: string, style: { fontSize: number; fontWeight: number }, fonts: Font[]) {
+  let width = 0;
+  await satori(box({ ...style, lineHeight: 1, whiteSpace: 'nowrap' }, text), {
+    fonts, height: style.fontSize, embedFont: false, onNodeDetected: node => { width = node.width; },
+  });
+  return width;
+}
+
+export function fitFont(size: number, width: number, measured: number) {
+  return Math.min(size, Math.floor(size * width / measured));
+}
+
+export function fitTime(measured: number) {
+  const width = Math.max(250, Math.min(400, measured));
+  return { width, fontSize: fitFont(100, width, measured) };
+}
+
+export function statsText(count: number, top25: number) {
+  const label = count === 1 ? 'PB' : 'PBs';
+  return top25 ? [String(count), label, String(top25), 'in top 25'] : [`${count} ${label} tracked`];
+}
+
+function artwork(banner: string, darken: boolean) {
+  const area = layer(0, 0, 1200, 444);
   return box({
-    flexDirection: 'column', backgroundColor: 'rgba(255,152,31,.14)',
-    border: '3px solid ' + orange, padding: '16px 30px',
+    ...area, overflow: 'hidden', backgroundImage: 'linear-gradient(100deg,#0c0c0e 30%,#391515 100%)',
   }, [
-    box({ fontSize: 72, fontWeight: 700, lineHeight: 1 }, value),
-    box({ fontSize: 34, color: '#ffcf8a' }, label),
+    { type: 'img', props: { src: banner, style: { ...layer(396, 0, 804, 444), display: 'flex', objectFit: 'cover' } } },
+    box({
+      ...area,
+      backgroundImage: 'linear-gradient(90deg,#0c0c0e 0%,#0c0c0e 31%,rgba(12,12,14,.92) 42%,rgba(12,12,14,.05) 72%)',
+    }, null),
+    box({
+      ...area, backgroundImage: 'linear-gradient(180deg,rgba(12,12,14,0) 72%,rgba(12,12,14,.55) 100%)',
+    }, null),
+    darken && box({ ...layer(0, 100, 1200, 190), backgroundColor: 'rgba(12,12,14,.6)' }, null),
+    box({
+      ...layer(1016, 385, 170, 43), backgroundColor: 'rgba(12,12,14,.78)', color: '#e8e0d6',
+      fontSize: 31, alignItems: 'center', justifyContent: 'center',
+    }, 'Art © Jagex'),
   ]);
 }
 
 async function summaryContent(card: Summary, fonts: Font[], banner?: string) {
   const { displayName, best, count, top25 } = card;
-  // Measure unconstrained with the active font, including when Geist is used.
-  const nameStyle = { fontSize: 132, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap' };
-  let width = 0;
-  await satori(box(nameStyle, displayName), {
-    fonts, height: 132, embedFont: false, onNodeDetected: node => { width = node.width; },
-  });
-  const fontSize = Math.max(72, Math.floor(132 * Math.min(1, 1072 / width)));
-  const layer = { position: 'absolute', width: 1200, height: 630 };
-  return box({ width: 1200, height: 630, backgroundColor: '#0c0c0e', color: 'white' }, [
-    banner && { type: 'img', props: { src: banner, style: { ...layer, objectFit: 'cover' } } },
+  const rank = '#' + best.rank;
+  const time = formatTime(best.timeSeconds);
+  const family = bossFamily(best.boss);
+  const variant = bossVariant(best.boss);
+  const [nameWidth, rankWidth, timeWidth, familyWidth, variantWidth] = await Promise.all([
+    measure(displayName, { fontSize: 160, fontWeight: 700 }, fonts),
+    measure(rank, { fontSize: 107, fontWeight: 700 }, fonts),
+    measure(time, { fontSize: 100, fontWeight: 700 }, fonts),
+    measure(family, { fontSize: 70, fontWeight: 700 }, fonts),
+    variant ? measure(variant, { fontSize: 56, fontWeight: 400 }, fonts) : 0,
+  ]);
+  const clock = fitTime(timeWidth);
+  const timeLeft = 1142 - clock.width;
+  const column = timeLeft - 24 - 313;
+  const title = { width: column, overflow: 'hidden', textOverflow: 'ellipsis' };
+  const bold = { fontWeight: 700, color: orange };
+  const [total, label, placed, suffix] = statsText(count, top25);
+  return box({
+    width: 1200, height: 630, backgroundColor: '#0c0c0e', color: 'white', lineHeight: 1, whiteSpace: 'nowrap',
+  }, [
+    banner && artwork(banner, 52 + nameWidth > 480),
     box({
-      ...layer,
-      backgroundImage: 'linear-gradient(90deg, rgba(12,12,14,.97) 0%, rgba(12,12,14,.9) 48%, rgba(12,12,14,.35) 100%)',
-    }, null),
-    box({ position: 'absolute', left: 64, top: 56, right: 64, bottom: 48, flexDirection: 'column' }, [
-      box({ fontSize: 40, color: orange, letterSpacing: 2 }, 'OSRS PB TRACKER'),
-      box({ ...nameStyle, fontSize, color: '#ffff00', marginTop: 10 }, displayName),
-      box({ fontSize: 52, marginTop: 22, whiteSpace: 'nowrap', gap: 12 }, [
-        box({ flexShrink: 0 }, 'Best:'),
-        box({ flexShrink: 0, color: orange }, '#' + best.rank),
-        box({ flexShrink: 1, overflow: 'hidden', textOverflow: 'ellipsis' }, bossFamily(best.boss)),
-      ]),
-      box({ flex: 1 }, null),
-      box({ gap: 28 }, [
-        stat(String(count), 'PBs'), stat(String(top25), 'Top 25'), stat('#' + best.rank, 'Best rank'),
-      ]),
+      ...layer(60, 46, 1080, 62), ...bold, alignItems: 'center', fontSize: 44, letterSpacing: 2,
+    }, 'OSRSPB.COM'),
+    box({
+      ...layer(52, 107, 1096, 173), alignItems: 'center', fontWeight: 700, color: '#ffff00',
+      fontSize: fitFont(160, 1096, nameWidth),
+    }, displayName),
+    box({ ...layer(61, 294, 1078, 82), alignItems: 'center', fontSize: 65 }, top25 ? [
+      box(bold, total),
+      box({ marginLeft: 14 }, label),
+      box({ width: 11, height: 11, backgroundColor: '#a77a43', margin: '0 29px' }, null),
+      box(bold, placed),
+      box({ marginLeft: 14 }, suffix),
+    ] : box({ fontWeight: 700 }, total)),
+    box({ ...layer(0, 438, 1200, 192), backgroundImage: 'linear-gradient(180deg,#281c13,#15100e)' }, null),
+    box({ ...layer(0, 438, 1200, 5), backgroundColor: '#ae6724' }, null),
+    box({ ...layer(0, 443, 1200, 4), backgroundColor: '#48301c' }, null),
+    box({
+      ...layer(53, 448, 212, 169), ...bold, alignItems: 'center', fontSize: fitFont(107, 212, rankWidth),
+    }, rank),
+    box({ ...layer(275, 478, 4, 113), backgroundColor: '#705035' }, null),
+    box({ ...layer(313, 445, column, 184), flexDirection: 'column', justifyContent: 'center' }, [
+      box({ ...title, fontWeight: 700, fontSize: Math.max(44, fitFont(70, column, familyWidth)) }, family),
+      variant && box({
+        ...title, marginTop: 7, color: '#ffda9b', fontSize: Math.max(36, fitFont(56, column, variantWidth)),
+      }, variant),
     ]),
-    box({ position: 'absolute', bottom: 24, right: 24, fontSize: 22, color: '#b4b4ba' }, 'Art © Jagex'),
+    box({
+      ...layer(timeLeft, 448, clock.width, 169), alignItems: 'center', justifyContent: 'flex-end',
+      fontWeight: 700, fontSize: clock.fontSize,
+    }, time),
   ]);
 }
 
