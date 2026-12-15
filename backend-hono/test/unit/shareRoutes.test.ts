@@ -46,3 +46,22 @@ it('keeps both lookup tags on ambiguous highlight fallback and omits the raw nam
   expect(html).toContain('#1 Leader in 0:42. 5 players ranked.');
   expect(html).not.toContain('Duplicate');
 });
+
+it('shares a player summary using the resolved display name and best visible time', async () => {
+  vi.spyOn(players, 'request').mockResolvedValue(Response.json({
+    displayName: 'New Name',
+    pbs: [
+      { boss: 'vorkath', rank: 2, timeSeconds: 58.2 },
+      { boss: 'zulrah', rank: 1, timeSeconds: 48 },
+    ],
+  }, { headers: { 'Vercel-Cache-Tag': 'player:1' } }));
+  const response = await app.request('/api/share/player/Old%20Name');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
+  expect(response.headers.get('Vercel-Cache-Tag')).toBe('player:1');
+  const html = await response.text();
+  expect(html).toContain('New Name - OSRS PB Tracker');
+  expect(html).toContain('2 PBs tracked, 1 #1 ranks. Best: Zulrah 0:48 (#1).');
+  expect(html).toContain('/api/share/player/New%20Name/card.png');
+  expect(html).not.toContain('Old%20Name');
+});

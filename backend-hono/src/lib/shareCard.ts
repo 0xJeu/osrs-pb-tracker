@@ -1,7 +1,7 @@
 export const origin = 'https://www.osrspb.com';
 
 export type Pb = { boss: string; timeSeconds: number; rank: number };
-export type Card = Pb & { displayName: string; total?: number };
+export type BossCard = Pb & { displayName: string; total?: number };
 
 // Mirror frontend/src/lib/format.ts.
 export function formatTime(totalSeconds: number): string {
@@ -62,9 +62,17 @@ function hideAmbiguousBaseEntries<T>(items: T[], _getName: (item: T) => string):
   return items;
 }
 
-export function bestPb(pbs: Pb[]): Pb | undefined {
+export type Summary = { displayName: string; count: number; firsts: number; rows: Pb[] };
+export type Card = BossCard | Summary;
+
+export function playerSummary(displayName: string, pbs: Pb[]): Summary | undefined {
   const visible = hideAmbiguousBaseEntries(pbs, pb => pb.boss);
-  return [...visible].sort((a, b) => a.rank - b.rank || a.boss.localeCompare(b.boss))[0];
+  if (!visible.length) return;
+  const ranked = [...visible].sort((a, b) => a.rank - b.rank || a.boss.localeCompare(b.boss));
+  return {
+    displayName, count: visible.length, firsts: visible.filter(pb => pb.rank === 1).length,
+    rows: ranked.slice(0, 3),
+  };
 }
 
 export function validHighlight(params: URLSearchParams) {
@@ -84,18 +92,32 @@ function escapeHtml(value: string) {
 const site = 'OSRS PB Tracker';
 export const missingHtml = `<!doctype html><title>${site}</title><meta property="og:title" content="${site}">`;
 
-export function shareHtml(card: Card, path: string, highlight?: string) {
+function metadata(card: Card) {
+  if ('rows' in card) {
+    const best = card.rows[0];
+    const description = `${card.count} PBs tracked, ${card.firsts} #1 ranks. Best: ${titleCase(best.boss)} ${formatTime(best.timeSeconds)} (#${best.rank}).`;
+    return { title: `${card.displayName} - ${site}`, description, alt: `${card.displayName} · ${description}` };
+  }
   const boss = titleCase(card.boss);
   const time = formatTime(card.timeSeconds);
-  const title = escapeHtml(card.total === undefined
-    ? `${card.displayName} - ${boss} PB ${time}`
-    : `${boss} leaderboard - ${site}`);
-  const description = escapeHtml(card.total === undefined
-    ? `Rank #${card.rank} on the ${boss} leaderboard. ${site}.`
-    : `#1 ${card.displayName} in ${time}. ${card.total} players ranked.`);
+  return {
+    title: card.total === undefined
+      ? `${card.displayName} - ${boss} PB ${time}`
+      : `${boss} leaderboard - ${site}`,
+    description: card.total === undefined
+      ? `Rank #${card.rank} on the ${boss} leaderboard. ${site}.`
+      : `#1 ${card.displayName} in ${time}. ${card.total} players ranked.`,
+    alt: `${boss} · ${card.displayName} · ${time} · Rank #${card.rank}`,
+  };
+}
+
+export function shareHtml(card: Card, path: string, highlight?: string) {
+  const meta = metadata(card);
+  const title = escapeHtml(meta.title);
+  const description = escapeHtml(meta.description);
+  const alt = escapeHtml(meta.alt);
   const page = escapeHtml(canonicalUrl(path, highlight));
   const image = escapeHtml(canonicalUrl('/api/share' + path + '/card.png', highlight));
-  const alt = escapeHtml(`${boss} · ${card.displayName} · ${time} · Rank #${card.rank}`);
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">

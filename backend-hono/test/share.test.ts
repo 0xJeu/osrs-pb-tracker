@@ -17,10 +17,10 @@ it('shares the player, leader and highlighted PB with the source cache tags', as
     { boss: 'vorkath', displayName: 'Leader', accountHash: 'first', timeSeconds: 50 },
     { boss: 'vorkath', displayName: 'Tie Tester B', accountHash: 'second', timeSeconds: 58.2 },
   ]);
-  for (const [path, title, tag] of [
-    [player, 'Tie Tester B - Vorkath PB 0:58.20', playerNameCacheTag('Tie Tester B')],
-    [boss, 'Vorkath leaderboard - OSRS PB Tracker', bossCacheTag('vorkath')],
-    [boss + highlight, 'Tie Tester B - Vorkath PB 0:58.20', playerNameCacheTag('Tie Tester B')],
+  for (const [path, title, description, tag] of [
+    [player, 'Tie Tester B - OSRS PB Tracker', '1 PBs tracked, 0 #1 ranks. Best: Vorkath 0:58.20 (#2).', playerNameCacheTag('Tie Tester B')],
+    [boss, 'Vorkath leaderboard - OSRS PB Tracker', '#1 Leader in 0:50. 2 players ranked.', bossCacheTag('vorkath')],
+    [boss + highlight, 'Tie Tester B - Vorkath PB 0:58.20', 'Rank #2 on the Vorkath leaderboard.', playerNameCacheTag('Tie Tester B')],
   ]) {
     const response = await app.request(path);
     expect(response.status).toBe(200);
@@ -30,7 +30,7 @@ it('shares the player, leader and highlighted PB with the source cache tags', as
     const html = await response.text();
     expect(html).toContain(`property="og:title" content="${title}"`);
     expect(html).toContain(`property="og:url" content="${origin}${path.replace('/api/share', '')}"`);
-    expect(html).toContain(path === boss ? '#1 Leader in 0:50. 2 players ranked.' : 'Rank #2 on the Vorkath leaderboard.');
+    expect(html).toContain(description);
   }
 });
 

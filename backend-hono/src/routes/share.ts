@@ -1,7 +1,7 @@
 import { Hono, type Handler } from 'hono';
 import { cachePolicies, setSharedCache } from '../lib/cache.js';
 import {
-  bestPb, canonicalUrl, missingHtml, shareHtml, validHighlight, type Card, type Pb,
+  playerSummary, canonicalUrl, missingHtml, shareHtml, validHighlight, type Card, type Pb,
 } from '../lib/shareCard.js';
 import { isTrackedBoss } from '../lib/trackedBosses.js';
 import leaderboard from './leaderboard.js';
@@ -42,9 +42,10 @@ function preview(kind: 'player' | 'boss', png: boolean): Handler {
 
     if (kind === 'player') {
       const player = await profile(input, tags);
-      const pb = player && bestPb(player.pbs);
-      if (player) key = player.displayName;
-      if (player && pb) card = { ...pb, displayName: player.displayName };
+      if (player) {
+        key = player.displayName;
+        card = playerSummary(key, player.pbs);
+      }
     } else {
       if (requested && isTrackedBoss(key)) {
         const player = await profile(requested, tags);

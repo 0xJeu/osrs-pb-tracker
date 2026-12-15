@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  bestPb, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
+  playerSummary, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
 } from '../../src/lib/shareCard.js';
 import { loadIcon, renderCard } from '../../src/lib/shareImage.js';
 
@@ -45,9 +45,13 @@ const card = { displayName: 'Tie Tester B', boss: 'vorkath', timeSeconds: 58.2, 
 it('keeps base raids visible, taking the lowest rank and then earliest boss key', () => {
   const base = { ...card, boss: 'chambers of xeric', rank: 1 };
   const variant = { ...base, boss: 'chambers of xeric - challenge mode' };
-  expect(bestPb([card, variant, base])).toBe(base);
-  expect(bestPb([card, { ...base, rank: 3 }])).toBe(card);
-  expect(bestPb([])).toBeUndefined();
+  const summary = playerSummary(card.displayName, [card, variant, base, { ...card, boss: 'zulrah', rank: 3 }])!;
+  expect(summary).toEqual({ displayName: card.displayName, count: 4, firsts: 2, rows: [base, variant, card] });
+  expect(playerSummary(card.displayName, [card])?.rows).toEqual([card]);
+  expect(playerSummary(card.displayName, [])).toBeUndefined();
+  const html = shareHtml(summary, '/player/Tie%20Tester%20B');
+  expect(html).toContain('property="og:title" content="Tie Tester B - OSRS PB Tracker"');
+  expect(html).toContain('property="og:description" content="4 PBs tracked, 2 #1 ranks. Best: Chambers Of Xeric 0:58.20 (#1)."');
 });
 
 it('escapes all five HTML delimiters in metadata and encodes URL components', () => {
@@ -89,12 +93,16 @@ it('rejects the SPA fallback once per asset', async () => {
   expect(warn).toHaveBeenCalledWith('/boss-icons/nex.png');
 });
 
-it('renders a 1200x630 PNG offline with Geist and a monogram', async () => {
+it('renders boss and summary PNGs offline with Geist and monograms', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const png = Buffer.from(await renderCard(card));
-  expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-  expect(png.readUInt32BE(16)).toBe(1200);
-  expect(png.readUInt32BE(20)).toBe(630);
-  expect(warn).toHaveBeenCalledTimes(3);
+  const rows = ['zulrah', 'tombs of amascut - expert mode - team size 8', 'vorkath']
+    .map(boss => ({ ...card, boss }));
+  for (const input of [card, playerSummary(card.displayName, rows)!]) {
+    const png = Buffer.from(await renderCard(input));
+    expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    expect(png.readUInt32BE(16)).toBe(1200);
+    expect(png.readUInt32BE(20)).toBe(630);
+  }
+  expect(warn).toHaveBeenCalledTimes(5); // Two fonts and three distinct icons.
 });
