@@ -513,6 +513,13 @@ suspended clans. Keep forwarding off during that rollback. Manually dropping
 `clan_requests` and those three columns is Steph-only and never required for
 a code rollback.
 
+#### Clan portal locally
+
+With the portal environment above, run `npm run dev:test` in `backend-hono/`.
+In a second terminal in `frontend/`, run
+`PBT_DEV_API_PROXY=http://127.0.0.1:3000 VITE_API_BASE_URL= npm run dev`.
+Open `/clans` on the Vite origin so the portal cookie travels through the proxy.
+
 ### Rollback and rotation
 
 - To stop all sharing, unset `CLAN_FORWARDING_ENABLED` in Vercel and redeploy.

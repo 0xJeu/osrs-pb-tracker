@@ -5,6 +5,8 @@ import { BossView } from './BossView';
 import { AllBossesView } from './AllBossesView';
 import { PlayerView } from './PlayerView';
 import { HomeView } from './HomeView';
+import { ClanPortalPage } from './ClanPortalPage';
+import { ClanDocsPage } from './ClanDocsPage';
 import { AboutPage } from './AboutPage';
 import { FaqPage } from './FaqPage';
 import { FeedbackButton } from './FeedbackButton';
@@ -128,6 +130,8 @@ export function PbTrackerApp() {
           />
         )}
         {route.name === 'player' && <PlayerView state={profileState} navigate={navigate} />}
+        {route.name === 'clans' && <ClanPortalPage />}
+        {route.name === 'clanDocs' && <ClanDocsPage page={route.page} />}
         {route.name === 'about' && <AboutPage />}
         {route.name === 'faq' && <FaqPage />}
         {route.name === 'setup' && <SetupGuidePage />}

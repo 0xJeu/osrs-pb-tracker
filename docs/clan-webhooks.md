@@ -7,7 +7,8 @@ the sender. It does not prove someone played on a particular game client.
 
 ## Set up sharing
 
-Request credentials from PB Tracker. Self-service setup is coming. Give us a
+Request and manage your clan at https://osrspb.com/clans.
+Read the guide at https://osrspb.com/docs/clans. Give us a
 public HTTPS endpoint on port 443 that accepts POST directly, without a
 redirect. If you start without an endpoint, events appear as `stored` in
 your event log.
@@ -218,7 +219,7 @@ Errors include a human-readable `error` and a machine-readable `code`.
 | HTTP | Codes |
 | --- | --- |
 | 400 | `INVALID_QUERY`, `INVALID_BODY` |
-| 401 | `UNAUTHORIZED` |
+| 401 | `UNAUTHORIZED`, including a deleted clan’s key |
 | 403 | `CLAN_SUSPENDED` |
 | 404 | `MEMBER_NOT_FOUND` |
 | 409 | `NO_WEBHOOK_URL` for a test or redelivery |
