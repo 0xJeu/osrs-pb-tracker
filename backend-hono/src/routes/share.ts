@@ -1,7 +1,7 @@
 import { Hono, type Handler } from 'hono';
 import { cachePolicies, setSharedCache } from '../lib/cache.js';
 import {
-  playerSummary, canonicalUrl, missingHtml, shareHtml, validHighlight, type Card, type Pb,
+  playerSummary, canonicalUrl, cardUrl, missingHtml, shareHtml, validHighlight, type Card, type Pb,
 } from '../lib/shareCard.js';
 import { isTrackedBoss } from '../lib/trackedBosses.js';
 import leaderboard from './leaderboard.js';
@@ -66,11 +66,15 @@ function preview(kind: 'player' | 'boss', png: boolean): Handler {
 
     const path = '/' + kind + '/' + encodeURIComponent(key);
     const endpoint = '/api/share' + path + (png ? '/card.png' : '');
-    const canonical = canonicalUrl(endpoint, highlight);
+    const unversioned = canonicalUrl(endpoint, highlight);
+    // Each v gets its own edge cache key. Sync purges the source tags, so fresh HTML
+    // emits the new code. Stale or arbitrary codes cost a lookup and a cached 308, never a render.
+    const canonical = png && card ? cardUrl(card, path, highlight) : unversioned;
     // Crawlers need the leader's metadata even when a shared PB no longer exists.
     const cleanHighlight = !png && requested &&
       url.searchParams.size === 1 && url.searchParams.get('highlight') === requested;
-    const extraQuery = !cleanHighlight && url.search !== new URL(canonical).search;
+    const extraQuery = !cleanHighlight && url.search !== new URL(unversioned).search &&
+      url.search !== new URL(canonical).search;
     if (extraQuery || (png && card && url.pathname !== endpoint)) {
       setSharedCache(c, cachePolicies.notFound, tags);
       if (!png) c.header('CDN-Cache-Control', 'no-store');

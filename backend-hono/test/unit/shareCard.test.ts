@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  BOSS_BANNERS, bossFamily, bossVariant, playerSummary, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
+  BOSS_BANNERS, bossFamily, bossVariant, cardVersion, playerSummary, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
 } from '../../src/lib/shareCard.js';
 import { fitFont, fitTime, loadBanner, loadIcon, renderCard, statsText } from '../../src/lib/shareImage.js';
 
@@ -83,7 +83,7 @@ it.each([
   ['count', summary, { ...summary, count: 5 }, playerPath],
   ['leader time', leader, { ...leader, timeSeconds: 55 }, '/boss/vorkath'],
   ['highlight rank', card, { ...card, rank: 3 }, '/boss/vorkath', card.displayName],
-] as const)('changes both image URLs with %s', (_, before, after, path, highlight) => {
+] as const)('changes both image URLs with %s', (_, before, after, path, highlight?: string) => {
   const images = (html: string) => Array.from(
     html.matchAll(/"(?:og|twitter):image" content="([^"]+)"/g), match => match[1].replaceAll('&amp;', '&'),
   );
@@ -94,6 +94,14 @@ it.each([
     expect(urls).toEqual([urls[0], urls[0]]);
     expect(urls[0]).toMatch(highlight ? /[?]highlight=Tie%20Tester%20B&v=[a-f0-9]{10}$/ : /[?]v=[a-f0-9]{10}$/);
   }
+});
+
+it('versions drawn fields and design deterministically, ignoring leaderboard size', () => {
+  const version = cardVersion(leader);
+  expect(version).toMatch(/^[a-f0-9]{10}$/);
+  expect(cardVersion({ ...leader })).toBe(version);
+  expect(cardVersion({ ...leader, total: 9 })).toBe(version);
+  expect(cardVersion(leader, 'new design')).not.toBe(version);
 });
 
 it('keeps base raids visible, taking the lowest rank and then earliest boss key', () => {
@@ -126,7 +134,7 @@ it('escapes all five HTML delimiters in metadata and encodes URL components', ()
   const html = shareHtml({ ...card, displayName: '"<>&\'' }, '/boss/vorkath', card.displayName);
   expect(html).toContain('content="&quot;&lt;&gt;&amp;&#39; - Vorkath PB 0:58.20"');
   expect(html).not.toContain('"<>&\'');
-  expect(html).toContain('card.png?highlight=Tie%20Tester%20B');
+  expect(html).toMatch(/card[.]png[?]highlight=Tie%20Tester%20B&amp;v=[a-f0-9]{10}"/);
 });
 
 it.each([

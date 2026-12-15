@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { app } from '../src/app.js';
+import { cardVersion } from '../src/lib/shareCard.js';
 import { bossCacheTag, playerNameCacheTag } from '../src/lib/cache.js';
 import { insertManyTestPlayersWithPbs, insertTestPlayerWithPb } from './helpers.js';
 
@@ -7,6 +8,9 @@ const boss = '/api/share/boss/vorkath';
 const player = '/api/share/player/Tie%20Tester%20B';
 const highlight = '?highlight=Tie%20Tester%20B';
 const origin = 'https://www.osrspb.com';
+
+const leaderVersion = cardVersion({ boss: 'vorkath', displayName: 'Leader', timeSeconds: 50, rank: 1 });
+const leaderImage = origin + boss + '/card.png?v=' + leaderVersion;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -44,7 +48,7 @@ it('falls back to the canonical leader metadata when a highlight has no matching
     const response = await app.request(boss + '?highlight=' + name);
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain(`property="og:image" content="${origin}${boss}/card.png"`);
+    expect(html).toContain(`property="og:image" content="${leaderImage}"`);
     expect(html).not.toContain('highlight');
   }
 });
@@ -68,7 +72,7 @@ it('redirects noise and unresolved PNG requests before rendering', async () => {
   for (const query of ['?x=1', '?highlight=NoSuchPlayerZZ', '?highlight=Missing']) {
     const response = await app.request(boss + '/card.png' + query);
     expect(response.status).toBe(308);
-    expect(response.headers.get('Location')).toBe(origin + boss + '/card.png');
+    expect(response.headers.get('Location')).toBe(leaderImage);
     expect(await response.text()).toBe('');
   }
 });

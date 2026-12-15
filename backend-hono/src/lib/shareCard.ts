@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export const origin = 'https://www.osrspb.com';
 
 export type Pb = { boss: string; timeSeconds: number; rank: number };
@@ -157,6 +159,16 @@ function hideAmbiguousBaseEntries<T>(items: T[], _getName: (item: T) => string):
 export type Summary = { displayName: string; count: number; top25: number; best: Pb };
 export type Card = BossCard | Summary;
 
+// Bump CARD_DESIGN_VERSION whenever any card layout, font, colour or asset rule changes.
+export const CARD_DESIGN_VERSION = '2026-12-15-signature';
+
+export function cardVersion(card: Card, design = CARD_DESIGN_VERSION): string {
+  const fingerprint = 'best' in card
+    ? ['player', card.displayName, card.count, card.top25, card.best.boss, card.best.timeSeconds, card.best.rank]
+    : ['boss', card.boss, card.displayName, card.timeSeconds, card.rank];
+  return createHash('sha256').update(design + '\n' + JSON.stringify(fingerprint)).digest('hex').slice(0, 10);
+}
+
 export function playerSummary(displayName: string, pbs: Pb[]): Summary | undefined {
   const visible = hideAmbiguousBaseEntries(pbs, pb => pb.boss);
   if (!visible.length) return;
@@ -174,6 +186,11 @@ export function validHighlight(params: URLSearchParams) {
 
 export function canonicalUrl(path: string, displayName?: string) {
   return origin + path + (displayName ? '?highlight=' + encodeURIComponent(displayName) : '');
+}
+
+export function cardUrl(card: Card, path: string, highlight?: string) {
+  const url = canonicalUrl('/api/share' + path + '/card.png', highlight);
+  return url + (highlight ? '&v=' : '?v=') + cardVersion(card);
 }
 
 function escapeHtml(value: string) {
@@ -207,7 +224,7 @@ export function shareHtml(card: Card, path: string, highlight?: string) {
   const title = escapeHtml(meta.title);
   const alt = escapeHtml(meta.alt);
   const page = escapeHtml(canonicalUrl(path, highlight));
-  const image = escapeHtml(canonicalUrl('/api/share' + path + '/card.png', highlight));
+  const image = escapeHtml(cardUrl(card, path, highlight));
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
