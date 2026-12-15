@@ -66,6 +66,15 @@ to humans at the same URL. The dedicated `/api/share/.../card.png` URLs
 use public data caching at both layers. They inherit the player or leaderboard
 cache tags so a sync purges stale cards at the backend edge.
 
+Both image tags use `card.png?v=<code>` (or `card.png?highlight=<name>&v=<code>`).
+The code is the first 10 hex digits of SHA-256 over the design version and
+the fields drawn on the card, excluding leaderboard size. Bump
+`CARD_DESIGN_VERSION` for any layout, font, colour or asset rule change.
+Each code has its own edge cache key. After a sync purges the source tags,
+fresh HTML advertises the updated code. Stale or arbitrary codes require a
+data lookup on a cache miss and get a cached 308 to the current URL without
+rendering. Unversioned PNG URLs still serve old links.
+
 Each backend instance fetches RuneScape Chat fonts and boss icons from
 `https://www.osrspb.com` and caches successes and failures. Missing assets
 use Geist or a monogram. Player cards fetch the best PB's boss banner from
