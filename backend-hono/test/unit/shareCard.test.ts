@@ -106,12 +106,14 @@ it('versions drawn fields and design deterministically, ignoring leaderboard siz
 
 it('keeps base raids visible, taking the lowest rank and then earliest boss key', () => {
   const base = { ...card, boss: 'chambers of xeric', rank: 1 };
-  const variant = { ...base, boss: 'chambers of xeric - challenge mode' };
+  const variant = { ...base, boss: 'chambers of xeric - fastest overall (solo)' };
   const summary = playerSummary(card.displayName, [
     { ...card, rank: 25 }, variant, base, { ...card, boss: 'zulrah', rank: 26 },
   ])!;
   expect(summary).toEqual({ displayName: card.displayName, count: 4, top25: 3, best: base });
   expect(playerSummary(card.displayName, [])).toBeUndefined();
+  expect(playerSummary(card.displayName, [{ ...card, boss: 'dagannoth prime', rank: 1 }, ...[base]])!.best).toEqual(base);
+  expect(playerSummary(card.displayName, [{ ...card, boss: 'dagannoth prime' }])).toBeUndefined();
   const html = shareHtml(summary, '/player/Tie%20Tester%20B');
   expect(html).toContain('property="og:title" content="Tie Tester B · OSRS PB Tracker"');
   expect(html).not.toContain('og:image:alt');
@@ -213,7 +215,8 @@ it.each([
   ['MMMMMMMMMMMM', 'wintertodt', 1000, 5025.6],
 ] as const)('renders a single unplaced PB for %s without banner art', async (name, boss, rank, timeSeconds) => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-  const summary = playerSummary(name, [{ boss, rank, timeSeconds }])!;
+  // Built directly: playerSummary drops untracked bosses, but the renderer must still cope with them.
+  const summary = { displayName: name, count: 1, top25: 0, best: { boss, rank, timeSeconds } };
   expectPng(Buffer.from(await renderCard(summary)));
 });
 
