@@ -57,12 +57,99 @@ export function resolveBossSlug(boss: string): string | undefined {
   return ALIASES[slug] ?? slug;
 }
 
+// Mirror bossTitleParts(boss).primary in frontend/src/lib/format.ts.
+export function bossFamily(boss: string) {
+  return titleCase(boss.split(' - ', 1)[0]);
+}
+
+// Mirror frontend/src/lib/bossBanners.ts. Artwork © Jagex Ltd.
+const nightmareBanner = '/banners/the-nightmare.png';
+export const BOSS_BANNERS: Record<string, string> = {
+  theatre_of_blood: '/banners/theatre-of-blood-artwork.jpg',
+  chambers_of_xeric: '/banners/chambers-of-xeric-artwork.jpg',
+  tombs_of_amascut: '/banners/tombs-of-amascut-1.jpg',
+  inferno: '/banners/tzkal-zuk-artwork.jpg',
+  fortis_colosseum: '/banners/fortis-colosseum-colossi-concept-art.jpg',
+
+  abyssal_sire: '/banners/abyssal-sire-phase-1.png',
+  alchemical_hydra: '/banners/alchemical-hydra-serpentine.png',
+  amoxliatl: '/banners/amoxliatl.png',
+  araxxor: '/banners/araxxor.png',
+  artio: '/banners/artio.png',
+  barbarian_assault: '/banners/barbarian-assault-gameplay.jpg',
+  brutus: '/banners/demonic-brutus.png',
+  bryophyta: '/banners/bryophyta.png',
+  callisto: '/banners/callisto.png',
+  calvarion: '/banners/calvar-ion.png',
+  cerberus: '/banners/cerberus.png',
+  chaos_elemental: '/banners/chaos-elemental.png',
+  chaos_fanatic: '/banners/chaos-fanatic.png',
+  commander_zilyana: '/banners/commander-zilyana.png',
+  corporeal_beast: '/banners/corporeal-beast.png',
+  corrupted_gauntlet: '/banners/the-corrupted-gauntlet.png',
+  crazy_archaeologist: '/banners/crazy-archaeologist.png',
+  dagannoth_prime: '/banners/dagannoth-prime.png',
+  dagannoth_rex: '/banners/dagannoth-rex.png',
+  dagannoth_supreme: '/banners/dagannoth-supreme.png',
+  deranged_archaeologist: '/banners/deranged-archaeologist.png',
+  doom_of_mokhaiotl: '/banners/doom-of-mokhaiotl.png',
+  duke_sucellus: '/banners/duke-sucellus.png',
+  fragment_of_seren: '/banners/fragment-of-seren.png',
+  galvek: '/banners/galvek.png',
+  gauntlet: '/banners/the-gauntlet.png',
+  general_graardor: '/banners/general-graardor.png',
+  giant_mole: '/banners/giant-mole.png',
+  grotesque_guardians: '/banners/dawn.png',
+  guardians_of_the_rift: '/banners/guardians-of-the-rift.jpg',
+  hallowed_sepulchre: '/banners/hallowed-sepulchre-lobby.png',
+  hespori: '/banners/hespori.png',
+  hueycoatl: '/banners/the-hueycoatl.png',
+  kalphite_queen: '/banners/kalphite-queen.png',
+  king_black_dragon: '/banners/king-black-dragon.png',
+  kraken: '/banners/kraken.png',
+  kreearra: '/banners/kree-arra.png',
+  kril_tsutsaroth: '/banners/k-ril-tsutsaroth.png',
+  leviathan: '/banners/the-leviathan.png',
+  maggot_king: '/banners/maggot-king.png',
+  mimic: '/banners/the-mimic.png',
+  nex: '/banners/nex.png',
+  nightmare: nightmareBanner,
+  obor: '/banners/obor.png',
+  phantom_muspah: '/banners/phantom-muspah-ranged.png',
+  phosanis_nightmare: nightmareBanner,
+  royal_titans: '/banners/eldric-the-ice-king.png',
+  sarachnis: '/banners/sarachnis.png',
+  scorpia: '/banners/scorpia.png',
+  scurrius: '/banners/scurrius.png',
+  shellbane_gryphon: '/banners/shellbane-gryphon.png',
+  skotizo: '/banners/skotizo.png',
+  spindel: '/banners/spindel.png',
+  tempoross: '/banners/tempoross.png',
+  thermonuclear_smoke_devil: '/banners/thermonuclear-smoke-devil.png',
+  tzhaar_fight_cave: '/banners/tzhaar-fight-cave.jpg',
+  tztok_jad: '/banners/tztok-jad.png',
+  vardorvis: '/banners/vardorvis.png',
+  venenatis: '/banners/venenatis.png',
+  vetion: '/banners/vet-ion.png',
+  vorkath: '/banners/vorkath.png',
+  whisperer: '/banners/the-whisperer.png',
+  wintertodt: '/banners/howling-snow-storm.gif',
+  yama: '/banners/yama.png',
+  zalcano: '/banners/zalcano-weakened.png',
+  zulrah: '/banners/zulrah-serpentine.png',
+};
+
+export function bossBanner(boss: string) {
+  const slug = resolveBossSlug(boss);
+  return slug && Object.hasOwn(BOSS_BANNERS, slug) ? BOSS_BANNERS[slug] : undefined;
+}
+
 // Mirror frontend/src/lib/dedupe.ts: preserve regular-mode entries alongside variants.
 function hideAmbiguousBaseEntries<T>(items: T[], _getName: (item: T) => string): T[] {
   return items;
 }
 
-export type Summary = { displayName: string; count: number; firsts: number; rows: Pb[] };
+export type Summary = { displayName: string; count: number; top25: number; best: Pb };
 export type Card = BossCard | Summary;
 
 export function playerSummary(displayName: string, pbs: Pb[]): Summary | undefined {
@@ -70,8 +157,8 @@ export function playerSummary(displayName: string, pbs: Pb[]): Summary | undefin
   if (!visible.length) return;
   const ranked = [...visible].sort((a, b) => a.rank - b.rank || a.boss.localeCompare(b.boss));
   return {
-    displayName, count: visible.length, firsts: visible.filter(pb => pb.rank === 1).length,
-    rows: ranked.slice(0, 3),
+    displayName, count: visible.length, top25: visible.filter(pb => pb.rank <= 25).length,
+    best: ranked[0],
   };
 }
 
@@ -93,10 +180,12 @@ const site = 'OSRS PB Tracker';
 export const missingHtml = `<!doctype html><title>${site}</title><meta property="og:title" content="${site}">`;
 
 function metadata(card: Card) {
-  if ('rows' in card) {
-    const best = card.rows[0];
-    const description = `${card.count} PBs tracked, ${card.firsts} #1 ranks. Best: ${titleCase(best.boss)} ${formatTime(best.timeSeconds)} (#${best.rank}).`;
-    return { title: `${card.displayName} - ${site}`, description, alt: `${card.displayName} · ${description}` };
+  if ('best' in card) {
+    const { displayName, best, count, top25 } = card;
+    return {
+      title: `${displayName} · ${site}`,
+      alt: `${displayName}: best #${best.rank} ${bossFamily(best.boss)}, ${count} PBs, ${top25} top 25`,
+    };
   }
   const boss = titleCase(card.boss);
   const time = formatTime(card.timeSeconds);
@@ -104,9 +193,6 @@ function metadata(card: Card) {
     title: card.total === undefined
       ? `${card.displayName} - ${boss} PB ${time}`
       : `${boss} leaderboard - ${site}`,
-    description: card.total === undefined
-      ? `Rank #${card.rank} on the ${boss} leaderboard. ${site}.`
-      : `#1 ${card.displayName} in ${time}. ${card.total} players ranked.`,
     alt: `${boss} · ${card.displayName} · ${time} · Rank #${card.rank}`,
   };
 }
@@ -114,7 +200,6 @@ function metadata(card: Card) {
 export function shareHtml(card: Card, path: string, highlight?: string) {
   const meta = metadata(card);
   const title = escapeHtml(meta.title);
-  const description = escapeHtml(meta.description);
   const alt = escapeHtml(meta.alt);
   const page = escapeHtml(canonicalUrl(path, highlight));
   const image = escapeHtml(canonicalUrl('/api/share' + path + '/card.png', highlight));
@@ -122,10 +207,9 @@ export function shareHtml(card: Card, path: string, highlight?: string) {
 <html><head>
 <meta charset="utf-8">
 <title>${title}</title>
-<meta property="og:site_name" content="${site}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${title}">
-<meta property="og:description" content="${description}">
+<meta name="twitter:title" content="${title}">
 <meta property="og:url" content="${page}">
 <meta property="og:image" content="${image}">
 <meta property="og:image:width" content="1200">

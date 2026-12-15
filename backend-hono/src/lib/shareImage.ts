@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
-import satori, { init } from 'satori/standalone';
-import { formatTime, origin, resolveBossSlug, titleCase, type BossCard, type Card, type Summary } from './shareCard.js';
+import satori, { init, type Font } from 'satori/standalone';
+import { bossBanner, bossFamily, formatTime, origin, resolveBossSlug, titleCase, type BossCard, type Card, type Summary } from './shareCard.js';
 
 const assets = new Map<string, Promise<ArrayBuffer | undefined>>();
 
@@ -12,7 +12,7 @@ async function fetchAsset(path: string) {
       headers: { 'User-Agent': 'osrs-pb-tracker-share-card (+https://www.osrspb.com)' },
       signal: AbortSignal.timeout(2000),
     });
-    const type = path.endsWith('.png') ? 'image/png' : 'font/ttf';
+    const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.jpg') ? 'image/jpeg' : 'font/ttf';
     if (response.status === 200 && response.headers.get('content-type')?.startsWith(type)) {
       return await response.arrayBuffer();
     }
@@ -69,27 +69,56 @@ function bossIcon(title: string, icon: ArrayBuffer | undefined, size: number) {
   } : title.charAt(0);
 }
 
-async function summaryContent(card: Summary) {
-  const rows = await Promise.all(card.rows.map(async pb => {
-    const title = titleCase(pb.boss);
-    const icon = await loadIcon(pb.boss);
-    return box({
-      alignItems: 'center', gap: 22, backgroundColor: '#16161a',
-      border: '2px solid #2c2c33', padding: '10px 18px', height: 88,
-    }, [
-      box({ width: 64, height: 64, alignItems: 'center', justifyContent: 'center',
-        fontSize: 52, color: orange, flexShrink: 0 }, bossIcon(title, icon, 64)),
-      box({ flex: 1, fontSize: 32, color: '#ffff00', whiteSpace: 'nowrap',
-        overflow: 'hidden', textOverflow: 'ellipsis' }, title),
-      box({ width: 250, justifyContent: 'flex-end', fontSize: 44, fontWeight: 700, color: 'white' },
-        formatTime(pb.timeSeconds)),
-      box({ width: 110, justifyContent: 'flex-end', fontSize: 32, color: orange }, '#' + pb.rank),
-    ]);
-  }));
-  return box({ flexDirection: 'column', flexGrow: 1, paddingTop: 34 }, [
-    box({ fontSize: 64, color: '#ffff00', lineHeight: 1 }, card.displayName),
-    box({ fontSize: 34, color: orange, marginTop: 12 }, `${card.count} PBs tracked · ${card.firsts} #1 ranks`),
-    box({ flexDirection: 'column', marginTop: 28, gap: 14 }, rows),
+export async function loadBanner(boss: string) {
+  const path = bossBanner(boss);
+  if (!path || path.endsWith('.gif')) return;
+  const data = await asset(path);
+  if (data) {
+    const type = path.endsWith('.jpg') ? 'image/jpeg' : 'image/png';
+    return 'data:' + type + ';base64,' + Buffer.from(data).toString('base64');
+  }
+}
+
+function stat(value: string, label: string) {
+  return box({
+    flexDirection: 'column', backgroundColor: 'rgba(255,152,31,.14)',
+    border: '3px solid ' + orange, padding: '16px 30px',
+  }, [
+    box({ fontSize: 72, fontWeight: 700, lineHeight: 1 }, value),
+    box({ fontSize: 34, color: '#ffcf8a' }, label),
+  ]);
+}
+
+async function summaryContent(card: Summary, fonts: Font[], banner?: string) {
+  const { displayName, best, count, top25 } = card;
+  // Measure unconstrained with the active font, including when Geist is used.
+  const nameStyle = { fontSize: 132, fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap' };
+  let width = 0;
+  await satori(box(nameStyle, displayName), {
+    fonts, height: 132, embedFont: false, onNodeDetected: node => { width = node.width; },
+  });
+  const fontSize = Math.max(72, Math.floor(132 * Math.min(1, 1072 / width)));
+  const layer = { position: 'absolute', width: 1200, height: 630 };
+  return box({ width: 1200, height: 630, backgroundColor: '#0c0c0e', color: 'white' }, [
+    banner && { type: 'img', props: { src: banner, style: { ...layer, objectFit: 'cover' } } },
+    box({
+      ...layer,
+      backgroundImage: 'linear-gradient(90deg, rgba(12,12,14,.97) 0%, rgba(12,12,14,.9) 48%, rgba(12,12,14,.35) 100%)',
+    }, null),
+    box({ position: 'absolute', left: 64, top: 56, right: 64, bottom: 48, flexDirection: 'column' }, [
+      box({ fontSize: 40, color: orange, letterSpacing: 2 }, 'OSRS PB TRACKER'),
+      box({ ...nameStyle, fontSize, color: '#ffff00', marginTop: 10 }, displayName),
+      box({ fontSize: 52, marginTop: 22, whiteSpace: 'nowrap', gap: 12 }, [
+        box({ flexShrink: 0 }, 'Best:'),
+        box({ flexShrink: 0, color: orange }, '#' + best.rank),
+        box({ flexShrink: 1, overflow: 'hidden', textOverflow: 'ellipsis' }, bossFamily(best.boss)),
+      ]),
+      box({ flex: 1 }, null),
+      box({ gap: 28 }, [
+        stat(String(count), 'PBs'), stat(String(top25), 'Top 25'), stat('#' + best.rank, 'Best rank'),
+      ]),
+    ]),
+    box({ position: 'absolute', bottom: 24, right: 24, fontSize: 22, color: '#b4b4ba' }, 'Art © Jagex'),
   ]);
 }
 
@@ -112,11 +141,12 @@ async function bossContent(card: BossCard) {
 }
 
 export async function renderCard(card: Card) {
-  const [geist, regular, bold, content] = await Promise.all([
+  const [geist, regular, bold, banner, content] = await Promise.all([
     ready ??= initialize(),
     asset('/fonts/RuneScape-Chat-07.ttf'),
     asset('/fonts/RuneScape-Chat-Bold-07.ttf'),
-    'rows' in card ? summaryContent(card) : bossContent(card),
+    'best' in card ? loadBanner(card.best.boss) : undefined,
+    'best' in card ? undefined : bossContent(card),
   ]);
   const fonts = regular && bold ? [
     { name: 'RuneScape Chat', data: regular, weight: 400 as const },
@@ -132,7 +162,8 @@ export async function renderCard(card: Card) {
     content,
     footer,
   ]);
-  const root = box({ width: '100%', height: '100%', padding: 18, backgroundColor: '#0c0c0e' }, frame);
+  const root = 'best' in card ? await summaryContent(card, fonts, banner)
+    : box({ width: '100%', height: '100%', padding: 18, backgroundColor: '#0c0c0e' }, frame);
   const svg = await satori(root, { width: 1200, height: 630, fonts });
   // Satori does not forward imageRendering on img. Use resvg's nearest-neighbour mode.
   const renderer = new Resvg(svg, { imageRendering: 1 });
