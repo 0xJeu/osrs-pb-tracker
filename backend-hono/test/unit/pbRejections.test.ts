@@ -1,24 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { normalizePbEntries } from '../../src/lib/trackedBosses.js';
 
-vi.mock('../../src/db/client.js', () => ({ db: {} }));
-
-const { parsePluginSkipped } = await import('../../src/lib/pbRejections.js');
-const { normalizePbEntries } = await import('../../src/lib/trackedBosses.js');
-
+// parsePluginSkipped imports the DB client, so it is covered in test/pb-rejections.test.ts.
 describe('PB rejection parsing', () => {
-  it('keeps tracked plugin skips with known reasons only', () => {
-    expect(parsePluginSkipped([
-      { boss: ' Yama ', seconds: 28.8, reason: 'phase_leak' },
-      { boss: 'Yama', seconds: 28.8, reason: 'made_up' },
-      { boss: 'Cerberus', seconds: 10, reason: 'phase_leak' },
-      { boss: 'Yama', seconds: Number.NaN, reason: 'phase_leak' },
-      { boss: 'Yama', seconds: -1, reason: 'below_floor' },
-      null,
-    ])).toEqual([{ boss: 'yama', timeSeconds: 28.8, reason: 'phase_leak', source: 'plugin' }]);
-    expect(parsePluginSkipped('nope')).toEqual([]);
-    expect(parsePluginSkipped(Array.from({ length: 40 }, () => ({ boss: 'Yama', seconds: 1, reason: 'phase_leak' })))).toHaveLength(25);
-  });
-
   it('reports valid times under a boss floor, not junk values', () => {
     const { pbsByBoss, belowFloor } = normalizePbEntries([
       ['Yama', 28.8], ['Zulrah', 80], ['Yama ', Number.NaN], ["Phosani's Nightmare", 47.4], ['Vorkath', 1],
