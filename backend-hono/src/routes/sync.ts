@@ -29,6 +29,7 @@ import {
   rememberSuccessfulSync,
 } from '../lib/syncReplay.js';
 import { normalizePbEntries } from '../lib/trackedBosses.js';
+import { parsePluginSkipped, recordPbRejections } from '../lib/pbRejections.js';
 import { getPublicReadModelConfig } from '../lib/public-read-model/config.js';
 import { publishPublicSnapshot } from '../lib/public-read-model/service.js';
 import { commitClanSync } from '../lib/clanSync.js';
@@ -47,6 +48,8 @@ interface SyncBody {
   displayName?: unknown;
   installSecret?: unknown;
   pbs?: unknown;
+  // Optional: PBs the plugin's own guards refused to send, for diagnostics.
+  skipped?: unknown;
 }
 
 type SyncAttemptOutcome = 'accepted' | 'install_secret_mismatch';
@@ -501,7 +504,11 @@ sync.post('/', async (c) => {
   const clientIp = platformIdentity || localIdentity || null;
   const secretHash = hashSecret(installSecret);
   const entries = Object.entries(pbs as Record<string, unknown>);
-  const { pbsByBoss, untrackedVariants } = normalizePbEntries(entries);
+  const { pbsByBoss, untrackedVariants, belowFloor } = normalizePbEntries(entries);
+  const rejections = [
+    ...belowFloor.map((b) => ({ ...b, reason: 'below_floor', source: 'backend' as const })),
+    ...parsePluginSkipped(body?.skipped),
+  ];
   for (const boss of untrackedVariants.slice(0, MAX_VARIANT_WARNINGS)) {
     console.warn('Dropped untracked variant of a tracked boss', { displayName, boss });
   }
@@ -510,7 +517,8 @@ sync.post('/', async (c) => {
     accountHash,
     displayName,
     secretHash,
-    entries,
+    // Skipped-only syncs must not replay as a no-op of an earlier one.
+    entries: [...entries, ...rejections.map((r): [string, unknown] => [`rejected:${r.source}:${r.reason}:${r.boss}`, r.timeSeconds])],
     clanCode: body?.clanCode,
     legacyClanUrl: body?.legacyClanUrl,
   });
@@ -703,6 +711,8 @@ sync.post('/', async (c) => {
       409
     );
   }
+
+  await recordPbRejections(playerId, rejections);
 
   const finalMetadataChanged = created || committed.metadataChanged;
   const finalNamesToInvalidate = created ? namesToInvalidate : committed.namesToInvalidate;

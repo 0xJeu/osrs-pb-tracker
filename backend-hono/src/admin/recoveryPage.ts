@@ -44,6 +44,10 @@ export function recoveryAdminPage(nonce: string) {
     .feedback-card { display: grid; gap: 12px; }
     .feedback-meta { display: flex; justify-content: space-between; gap: 12px; align-items: center; color: #909aad; font-size: 12px; }
     .feedback-context { display: inline-flex; width: fit-content; border-radius: 999px; padding: 4px 9px; color: #dbe4f7; background: #29364f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .rejections-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .rejections-table th, .rejections-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #303746; }
+    .rejections-table th { color: #909aad; font-weight: 600; }
+    .table-scroll { overflow-x: auto; margin-bottom: 18px; }
     .feedback-card p { margin: 0; color: #d6dbea; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
     article { padding: 16px; }
     .candidate-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
@@ -118,6 +122,7 @@ export function recoveryAdminPage(nonce: string) {
       <nav class="tabs" role="tablist" aria-label="Admin sections">
         <button id="recovery-tab" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="recovery-view">Install recovery</button>
         <button id="feedback-tab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="feedback-view">Feedback</button>
+        <button id="rejections-tab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="rejections-view">Rejected PBs</button>
       </nav>
       <section id="recovery-view" role="tabpanel" aria-labelledby="recovery-tab">
         <section class="controls" aria-label="Recovery controls">
@@ -154,6 +159,17 @@ export function recoveryAdminPage(nonce: string) {
         <p id="feedback-message" class="message" role="status"></p>
         <section id="feedback-results" aria-live="polite"></section>
       </section>
+      <section id="rejections-view" class="hidden" role="tabpanel" aria-labelledby="rejections-tab">
+        <div class="section-head">
+          <div>
+            <h2>Rejected PB times</h2>
+            <p class="subtle">PB times we refused in the last 30 days. A spike for one boss usually means a new chat-parsing leak.</p>
+          </div>
+          <button id="refresh-rejections" type="button">Refresh</button>
+        </div>
+        <p id="rejections-message" class="message" role="status"></p>
+        <section id="rejections-results" aria-live="polite"></section>
+      </section>
     </section>
   </main>
   <script nonce="${nonce}">
@@ -187,6 +203,11 @@ export function recoveryAdminPage(nonce: string) {
     const refreshFeedbackButton = document.querySelector('#refresh-feedback');
     const feedbackMessage = document.querySelector('#feedback-message');
     const feedbackResultsRoot = document.querySelector('#feedback-results');
+    const rejectionsTab = document.querySelector('#rejections-tab');
+    const rejectionsView = document.querySelector('#rejections-view');
+    const refreshRejectionsButton = document.querySelector('#refresh-rejections');
+    const rejectionsMessage = document.querySelector('#rejections-message');
+    const rejectionsResultsRoot = document.querySelector('#rejections-results');
     let pendingDecision = null;
 
     function showLogin(error) {
@@ -195,6 +216,7 @@ export function recoveryAdminPage(nonce: string) {
       candidatesRoot.replaceChildren();
       installationResultsRoot.replaceChildren();
       feedbackResultsRoot.replaceChildren();
+      rejectionsResultsRoot.replaceChildren();
       cancelDecision();
       loginMessage.textContent = error || '';
       passwordInput.value = '';
@@ -265,17 +287,69 @@ export function recoveryAdminPage(nonce: string) {
       }
     }
 
+    function formatSeconds(seconds) {
+      const minutes = Math.floor(seconds / 60);
+      const rest = (seconds - minutes * 60).toFixed(2).padStart(5, '0');
+      return minutes + ':' + rest;
+    }
+
+    function rejectionsTable(headers, rows) {
+      const table = document.createElement('table');
+      table.className = 'rejections-table';
+      const head = document.createElement('tr');
+      head.append(...headers.map(function (h) { return textElement('th', h); }));
+      table.append(head);
+      rows.forEach(function (cells) {
+        const tr = document.createElement('tr');
+        tr.append(...cells.map(function (cell) { return textElement('td', cell); }));
+        table.append(tr);
+      });
+      const wrapper = document.createElement('div');
+      wrapper.className = 'table-scroll';
+      wrapper.append(table);
+      return wrapper;
+    }
+
+    async function loadRejections() {
+      refreshRejectionsButton.disabled = true;
+      rejectionsMessage.textContent = 'Loading rejected PBs…';
+      try {
+        const body = await request('/api/admin/recovery/rejections');
+        if (!body.summary.length) {
+          rejectionsResultsRoot.replaceChildren(textElement('div', 'No rejected PB times in the last 30 days.', 'empty'));
+        } else {
+          rejectionsResultsRoot.replaceChildren(
+            textElement('h3', 'By boss and reason'),
+            rejectionsTable(['Boss', 'Reason', 'Source', 'Players', 'Times seen', 'Fastest', 'Last seen'], body.summary.map(function (r) {
+              return [r.boss, r.reason, r.source, r.players, r.occurrences, formatSeconds(r.fastestSeconds), new Date(r.lastSeenAt).toLocaleString()];
+            })),
+            textElement('h3', 'Most recent'),
+            rejectionsTable(['Player', 'Boss', 'Time', 'Reason', 'Source', 'Seen', 'Last seen'], body.recent.map(function (r) {
+              return [r.displayName, r.boss, formatSeconds(r.timeSeconds), r.reason, r.source, r.seenCount, new Date(r.lastSeenAt).toLocaleString()];
+            }))
+          );
+        }
+        rejectionsMessage.textContent = 'Loaded ' + body.summary.length + ' boss/reason group(s).';
+      } finally {
+        refreshRejectionsButton.disabled = false;
+      }
+    }
+
+    function initialTab() {
+      return window.location.hash === '#feedback' ? 'feedback' : window.location.hash === '#rejections' ? 'rejections' : 'recovery';
+    }
+
     async function activateTab(name, loadContent) {
-      const feedbackActive = name === 'feedback';
-      recoveryTab.classList.toggle('active', !feedbackActive);
-      feedbackTab.classList.toggle('active', feedbackActive);
-      recoveryTab.setAttribute('aria-selected', String(!feedbackActive));
-      feedbackTab.setAttribute('aria-selected', String(feedbackActive));
-      recoveryView.classList.toggle('hidden', feedbackActive);
-      feedbackView.classList.toggle('hidden', !feedbackActive);
-      window.history.replaceState(null, '', feedbackActive ? '#feedback' : window.location.pathname);
+      [['recovery', recoveryTab, recoveryView], ['feedback', feedbackTab, feedbackView], ['rejections', rejectionsTab, rejectionsView]].forEach(function (entry) {
+        const active = entry[0] === name;
+        entry[1].classList.toggle('active', active);
+        entry[1].setAttribute('aria-selected', String(active));
+        entry[2].classList.toggle('hidden', !active);
+      });
+      window.history.replaceState(null, '', name === 'recovery' ? window.location.pathname : '#' + name);
       if (loadContent) {
-        if (feedbackActive) await loadFeedback();
+        if (name === 'feedback') await loadFeedback();
+        else if (name === 'rejections') await loadRejections();
         else await load();
       }
     }
@@ -593,7 +667,7 @@ export function recoveryAdminPage(nonce: string) {
         });
         passwordInput.value = '';
         showAdmin();
-        await activateTab(window.location.hash === '#feedback' ? 'feedback' : 'recovery', true);
+        await activateTab(initialTab(), true);
       } catch (error) {
         showLogin(error instanceof Error ? error.message : 'Unable to sign in.');
       } finally {
@@ -611,13 +685,16 @@ export function recoveryAdminPage(nonce: string) {
     refreshFeedbackButton.addEventListener('click', function () { loadFeedback().catch(function (error) { feedbackMessage.textContent = error instanceof Error ? error.message : 'Unexpected error.'; }); });
     recoveryTab.addEventListener('click', function () { activateTab('recovery', true).catch(showError); });
     feedbackTab.addEventListener('click', function () { activateTab('feedback', true).catch(function (error) { feedbackMessage.textContent = error instanceof Error ? error.message : 'Unexpected error.'; }); });
+    function showRejectionsError(error) { rejectionsMessage.textContent = error instanceof Error ? error.message : 'Unexpected error.'; }
+    refreshRejectionsButton.addEventListener('click', function () { loadRejections().catch(showRejectionsError); });
+    rejectionsTab.addEventListener('click', function () { activateTab('rejections', true).catch(showRejectionsError); });
     statusInput.addEventListener('change', function () { load().catch(showError); });
     candidateIdInput.addEventListener('change', function () { load().catch(showError); });
     searchInstallationsButton.addEventListener('click', function () { loadInstallations().catch(showError); });
     installationQueryInput.addEventListener('change', function () { loadInstallations().catch(showError); });
 
     request('/api/admin/recovery/session')
-      .then(function () { showAdmin(); return activateTab(window.location.hash === '#feedback' ? 'feedback' : 'recovery', true); })
+      .then(function () { showAdmin(); return activateTab(initialTab(), true); })
       .catch(function () { showLogin(''); });
   </script>
 </body>

@@ -341,3 +341,32 @@ export const clanEvents = pgTable('clan_events', {
   status: index('clan_status').on(t.clanId, t.status),
   retention: index('clan_retention').on(t.occurredAt),
 }));
+
+// PB times we refused to publish, kept so a new RuneLite chat-parsing leak
+// (e.g. a mid-fight phase time saved as a boss PB) shows up here before players
+// report it. source: 'backend' (under a boss floor at sync time) or 'plugin'
+// (the plugin's own guards skipped it and reported it). One row per player,
+// boss, time and reason; repeats only bump seen_count/last_seen_at, so a
+// misbehaving client cannot grow the table. Only authorized syncs write here.
+export const pbRejections = pgTable(
+  'pb_rejections',
+  {
+    id: serial('id').primaryKey(),
+    playerId: integer('player_id')
+      .notNull()
+      .references(() => players.id, { onDelete: 'cascade' }),
+    boss: text('boss').notNull(),
+    timeSeconds: real('time_seconds').notNull(),
+    reason: text('reason').notNull(),
+    source: text('source').notNull(),
+    seenCount: integer('seen_count').notNull().default(1),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    uniqueRejection: uniqueIndex('uq_pb_rejections_player_boss_time_reason').on(
+      table.playerId, table.boss, table.timeSeconds, table.reason, table.source
+    ),
+    lastSeenIdx: index('idx_pb_rejections_last_seen_at').on(table.lastSeenAt),
+  })
+);
