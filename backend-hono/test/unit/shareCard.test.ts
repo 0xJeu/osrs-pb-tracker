@@ -2,13 +2,42 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  BOSS_BANNERS, bossFamily, playerSummary, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
+  BOSS_BANNERS, bossFamily, bossVariant, playerSummary, canonicalUrl, formatTime, resolveBossSlug, shareHtml, validHighlight,
 } from '../../src/lib/shareCard.js';
-import { loadBanner, loadIcon, renderCard } from '../../src/lib/shareImage.js';
+import { fitFont, fitTime, loadBanner, loadIcon, renderCard, statsText } from '../../src/lib/shareImage.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it.each([
+  ['doom of mokhaiotl - delve 1', 'Delve 1'],
+  ['theatre of blood - entry - fastest overall (3 player)', 'Entry - Fastest Overall (3 Player)'],
+  ['vorkath', ''],
+])('extracts the variant of %s', (boss, expected) => {
+  expect(bossVariant(boss)).toBe(expected);
+});
+
+it.each([
+  [39, 6, ['39', 'PBs', '6', 'in top 25']],
+  [1, 0, ['1 PB tracked']],
+  [2, 0, ['2 PBs tracked']],
+  [1, 1, ['1', 'PB', '1', 'in top 25']],
+] as const)('formats the stats for %i PBs and %i top finishes', (count, top25, expected) => {
+  expect(statsText(count, top25)).toEqual(expected);
+});
+
+it('fits the name and rank without enlarging short text', () => {
+  expect(fitFont(160, 1096, 1300)).toBe(134);
+  expect(fitFont(107, 212, 180)).toBe(107);
+  expect(fitFont(107, 212, 300)).toBe(75);
+});
+
+it('widens the time column before shrinking the font', () => {
+  expect(fitTime(200)).toEqual({ width: 250, fontSize: 100 });
+  expect(fitTime(310)).toEqual({ width: 310, fontSize: 100 });
+  expect(fitTime(520)).toEqual({ width: 400, fontSize: 76 });
 });
 
 describe('formatTime', () => {
@@ -145,6 +174,15 @@ it('renders a player PNG with a tiny PNG banner', async () => {
   const rendered = Buffer.from(await renderCard(summary));
   expectPng(rendered);
   expect(await loadBanner('zulrah')).toBe('data:image/png;base64,' + tiny.toString('base64'));
+});
+
+it.each([
+  ['Solo', 'unmapped - solo', 83, 899],
+  ['MMMMMMMMMMMM', 'wintertodt', 1000, 5025.6],
+] as const)('renders a single unplaced PB for %s without banner art', async (name, boss, rank, timeSeconds) => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  const summary = playerSummary(name, [{ boss, rank, timeSeconds }])!;
+  expectPng(Buffer.from(await renderCard(summary)));
 });
 
 it('accepts only image/jpeg for jpg banners', async () => {

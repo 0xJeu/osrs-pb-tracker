@@ -70,8 +70,9 @@ Each backend instance fetches RuneScape Chat fonts and boss icons from
 `https://www.osrspb.com` and caches successes and failures. Missing assets
 use Geist or a monogram. Player cards fetch the best PB's boss banner from
 `/banners/*` on our own origin. PNG and JPEG are accepted. GIFs are skipped,
-and failed fetches are cached per instance. Missing, skipped or failed banners
-leave a plain dark background.
+and failed fetches are cached per instance. The Signature card shows art
+in a clipped upper-right box with its own dark backing for `Art © Jagex`.
+Without a usable PNG or JPEG banner, the top area is plain with no credit.
 
 To roll back, remove the two `has` rewrites from the root `vercel.json`.
 Crawlers will get `index.html` again. The additive backend routes can stay.

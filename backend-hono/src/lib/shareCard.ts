@@ -62,6 +62,11 @@ export function bossFamily(boss: string) {
   return titleCase(boss.split(' - ', 1)[0]);
 }
 
+// Mirror bossTitleParts(boss).secondary in frontend/src/lib/format.ts.
+export function bossVariant(boss: string) {
+  return titleCase(boss.split(' - ').slice(1).join(' - '));
+}
+
 // Mirror frontend/src/lib/bossBanners.ts. Artwork © Jagex Ltd.
 const nightmareBanner = '/banners/the-nightmare.png';
 export const BOSS_BANNERS: Record<string, string> = {
