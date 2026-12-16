@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import { recoveryAdminPage } from '../admin/recoveryPage.js';
@@ -7,6 +7,7 @@ import { db } from '../db/client.js';
 import {
   feedback,
   installRecoveryEvents,
+  pbRejections,
   playerInstallCredentials,
   players,
   syncAttempts,
@@ -41,6 +42,7 @@ const adminRecovery = new Hono();
 const candidateApi = new Hono();
 const installationApi = new Hono();
 const feedbackApi = new Hono();
+const rejectionsApi = new Hono();
 
 const statuses = [
   'invalidation_pending',
@@ -237,6 +239,7 @@ adminRecovery.get('/session', requireRecoveryAdmin, (c) =>
 candidateApi.use('*', requireRecoveryAdmin);
 installationApi.use('*', requireRecoveryAdmin);
 feedbackApi.use('*', requireRecoveryAdmin);
+rejectionsApi.use('*', requireRecoveryAdmin);
 
 feedbackApi.get('/', async (c) => {
   const rows = await db
@@ -254,6 +257,49 @@ feedbackApi.get('/', async (c) => {
       ...entry,
       createdAt: entry.createdAt.toISOString(),
     })),
+  });
+});
+
+// Rejected PB times from the last 30 days: a per boss/reason/source summary
+// (spikes point at a new chat-parsing leak) and the most recent rows.
+rejectionsApi.get('/', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const recent = gte(pbRejections.lastSeenAt, since);
+  const [summary, latest] = await Promise.all([
+    db
+      .select({
+        boss: pbRejections.boss,
+        reason: pbRejections.reason,
+        source: pbRejections.source,
+        players: sql<number>`count(distinct ${pbRejections.playerId})::int`,
+        occurrences: sql<number>`sum(${pbRejections.seenCount})::int`,
+        fastestSeconds: sql<number>`min(${pbRejections.timeSeconds})`,
+        lastSeenAt: sql<Date>`max(${pbRejections.lastSeenAt})`,
+      })
+      .from(pbRejections)
+      .where(recent)
+      .groupBy(pbRejections.boss, pbRejections.reason, pbRejections.source)
+      .orderBy(desc(sql`max(${pbRejections.lastSeenAt})`)),
+    db
+      .select({
+        displayName: players.displayName,
+        boss: pbRejections.boss,
+        timeSeconds: pbRejections.timeSeconds,
+        reason: pbRejections.reason,
+        source: pbRejections.source,
+        seenCount: pbRejections.seenCount,
+        lastSeenAt: pbRejections.lastSeenAt,
+      })
+      .from(pbRejections)
+      .innerJoin(players, eq(players.id, pbRejections.playerId))
+      .where(recent)
+      .orderBy(desc(pbRejections.lastSeenAt))
+      .limit(100),
+  ]);
+  return c.json({
+    summary: summary.map((row) => ({ ...row, lastSeenAt: new Date(row.lastSeenAt).toISOString() })),
+    recent: latest.map((row) => ({ ...row, lastSeenAt: row.lastSeenAt.toISOString() })),
   });
 });
 
@@ -572,5 +618,6 @@ installationApi.post('/:id/reactivate', (c) => decideInstallation(c, 'reactivate
 adminRecovery.route('/candidates', candidateApi);
 adminRecovery.route('/installations', installationApi);
 adminRecovery.route('/feedback', feedbackApi);
+adminRecovery.route('/rejections', rejectionsApi);
 
 export default adminRecovery;
