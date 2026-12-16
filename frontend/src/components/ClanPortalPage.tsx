@@ -117,6 +117,7 @@ function SignedOut({ run, busy, signedIn, error }: SignedOutProps) {
   const [requesting, setRequesting] = useState(false);
   const alert = error && <p role="alert" className="recovery-error">{error}</p>;
   const [key, setKey] = useState('');
+  const [clanName, setClanName] = useState('');
   const login = (ownerKey: string) => run(async () => {
     setRequesting(false);
     signedIn((await portal.login(ownerKey)).request);
@@ -128,19 +129,25 @@ function SignedOut({ run, busy, signedIn, error }: SignedOutProps) {
       Receive signed PB updates from members who choose to share. <a href="/docs/clans">Read the clan guide</a>
     </p>
     {key ? (
-      <div className="recovery-form">
+      <form className="recovery-form" onSubmit={event => { event.preventDefault(); login(key); }}>
         <h2>Your owner key</h2>
         <code>{key}</code>
+        {/* Rendered but off-screen so a password manager offers to save the key on Sign in. */}
+        <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }}>
+          <input name="username" autoComplete="username" value={clanName} readOnly tabIndex={-1} />
+          <input name="ownerKey" type="password" autoComplete="new-password" value={key} readOnly tabIndex={-1} />
+        </div>
         <CopyLinkButton value={key} label="Copy owner key" />
-        <p role="status">Copy this key now and keep it safe. It is the only way to sign in, and it will not be shown again. If you lose it, contact PB Tracker with the Feedback button.</p>
-        <button disabled={busy} onClick={() => login(key)}>Sign in</button>
+        <p role="status">Save this key in your password manager or copy it now. It is the only way to sign in, and it will not be shown again. If you lose it, contact PB Tracker with the Feedback button.</p>
+        <button disabled={busy}>Sign in</button>
         {alert}
-      </div>
+      </form>
     ) : <>
       <form className="recovery-form" onSubmit={event => {
         event.preventDefault();
         setRequesting(true);
         const data = new FormData(event.currentTarget);
+        setClanName(String(data.get('name')));
         run(async () => setKey((await portal.request(String(data.get('name')), String(data.get('womUrl')))).ownerKey));
       }}>
         <h2>Request a clan</h2>
@@ -155,7 +162,7 @@ function SignedOut({ run, busy, signedIn, error }: SignedOutProps) {
         login(String(new FormData(event.currentTarget).get('ownerKey')));
       }}>
         <h2>Sign in with your owner key</h2>
-        <label>Owner key<input name="ownerKey" type="password" autoComplete="off" required /></label>
+        <label>Owner key<input name="ownerKey" type="password" autoComplete="current-password" required /></label>
         <button disabled={busy}>Sign in</button>
         {!requesting && alert}
       </form>

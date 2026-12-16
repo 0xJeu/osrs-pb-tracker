@@ -60,6 +60,9 @@ it('shows the owner key once, copies it and uses it to sign in', async () => {
   await submit();
   expect(await screen.findByText(ownerKey)).toHaveProperty('tagName', 'CODE');
   expect(screen.getByText(/will not be shown again/)).toBeVisible();
+  const saved = document.querySelector<HTMLInputElement>('input[autocomplete="new-password"]');
+  expect(saved?.value).toBe(ownerKey);
+  expect(saved?.form?.querySelector<HTMLInputElement>('input[autocomplete="username"]')?.value).toBe('Maple');
   await click('Copy owner key');
   expect(writeText).toHaveBeenCalledWith(ownerKey);
   await click('Sign in');
@@ -86,7 +89,7 @@ it.each([
 
 it('rejects a bad login', async () => {
   mount(unauthorized(), unauthorized());
-  await screen.findByLabelText('Owner key');
+  expect(await screen.findByLabelText('Owner key')).toHaveAttribute('autocomplete', 'current-password');
   fill('Owner key', 'wrong');
   await click('Sign in');
   expect(await screen.findByRole('alert')).toHaveTextContent("That owner key didn't work.");
