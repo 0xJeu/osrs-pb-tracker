@@ -1,6 +1,6 @@
 import { db } from '../src/db/client.js';
 import {
-  clanEvents, clanMemberships, clanCodes, clans,
+  clanEvents, clanMemberships, clanCodes, clanRequests, clans,
   feedback,
   installRecoveryCandidates,
   installRecoveryEvents,
@@ -18,6 +18,7 @@ export async function truncateAll() {
     db.delete(clanEvents),
     db.delete(clanMemberships),
     db.delete(clanCodes),
+    db.delete(clanRequests),
     db.delete(clans),
     db.delete(recoveryAdminLoginLimits),
     db.delete(installRecoveryEvents),

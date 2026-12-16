@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import portal from './routes/portal.js';
 import clanRoute from './routes/clan.js';
 import adminClansRoute from './routes/admin-clans.js';
 import internalRoute from './routes/internal.js';
@@ -18,7 +19,7 @@ import syncRoute from './routes/sync.js';
 export const app = new Hono();
 
 function isClanRoute(path: string) {
-  return path.startsWith('/api/clan/') || path.startsWith('/api/internal/') ||
+  return path.startsWith('/api/portal/') || path.startsWith('/api/clan/') || path.startsWith('/api/internal/') ||
     path.startsWith('/api/admin/recovery/clans');
 }
 
@@ -47,6 +48,7 @@ app.use('/api/*', (c, next) => {
   return path.startsWith('/api/admin/') ? next() : publicCors(c, next);
 });
 
+app.route('/api/portal', portal);
 app.route('/api/clan/v1', clanRoute);
 app.route('/api/admin/recovery/clans', adminClansRoute);
 app.route('/api/internal', internalRoute);

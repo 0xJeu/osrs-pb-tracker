@@ -35,7 +35,7 @@ type PublicPlayer = Pick<typeof players.$inferSelect, 'id' | 'displayName' | 'up
 // time, PB timestamp, and PB id tuple strictly ahead on the same boss. Built
 // via the query builder so drizzle emits the `AS other_pbs` aliasing
 // in the generated SQL.
-const rankSubquery = db
+const rankSubquery = () => db
   .select({ rank: sql<number>`count(*) + 1` })
   .from(otherPbs)
   .where(and(eq(otherPbs.boss, personalBests.boss), sql`(${otherPbs.timeSeconds}, ${otherPbs.updatedAt}, ${otherPbs.id}) < (${personalBests.timeSeconds}, ${personalBests.updatedAt}, ${personalBests.id})`));
@@ -46,7 +46,7 @@ async function playerWithPbs(player: PublicPlayer) {
       boss: personalBests.boss,
       timeSeconds: personalBests.timeSeconds,
       updatedAt: personalBests.updatedAt,
-      rank: sql<number>`(${rankSubquery})`,
+      rank: sql<number>`(${rankSubquery()})`,
     })
     .from(personalBests)
     .where(eq(personalBests.playerId, player.id))

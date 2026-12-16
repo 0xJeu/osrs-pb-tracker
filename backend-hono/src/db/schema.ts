@@ -276,6 +276,9 @@ export const clans = pgTable('clans', {
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
   status: text('status').notNull().default('active'),
+  suspendedBy: text('suspended_by', { enum: ['owner', 'admin'] }),
+  legacyUrlChallengeHash: text('legacy_url_challenge_hash'),
+  deletedAt: clanTimestamp('deleted_at'),
   webhookUrl: text('webhook_url'),
   legacyUrl: text('legacy_url').unique(),
   legacyUrlVerifiedAt: clanTimestamp('legacy_url_verified_at'),
@@ -290,6 +293,22 @@ export const clans = pgTable('clans', {
 }, (t) => ({
   slugFormat: check('clan_slug_format', sql`${t.slug} ~ '^[a-z0-9-]{3,40}$'`),
   nameLength: check('clan_name_length', sql`length(${t.name}) <= 80`),
+}));
+
+export const clanRequests = pgTable('clan_requests', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  womGroupId: integer('wom_group_id').notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'rejected', 'deleted'] }).notNull().default('pending'),
+  ownerKeyHash: text('owner_key_hash').notNull().unique(),
+  sessionEpoch: integer('session_epoch').notNull().default(1),
+  clanId: integer('clan_id').unique().references(() => clans.id, { onDelete: 'set null' }),
+  createdAt: clanTimestamp('created_at').notNull(),
+  decidedAt: clanTimestamp('decided_at'),
+}, (t) => ({
+  nameLength: check('clan_request_name_length', sql`length(${t.name}) <= 80`),
+  group: uniqueIndex('clan_request_group').on(t.womGroupId)
+    .where(sql`${t.status} in ('pending', 'approved', 'deleted')`),
 }));
 
 const clanIdColumn = () => integer('clan_id').notNull().references(() => clans.id, { onDelete: 'cascade' });
