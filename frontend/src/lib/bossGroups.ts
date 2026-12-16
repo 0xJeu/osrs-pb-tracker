@@ -1,4 +1,5 @@
 import { titleCase } from './format';
+import { TFA_PERSONAL_BEST_PATTERN } from './trackedBosses';
 
 export type Category = 'Raids' | 'Slayer Monsters' | 'Minigames & Challenges' | 'Bosses' | 'Other';
 
@@ -139,6 +140,10 @@ function matchesCurated(key: string, curated: string[]): boolean {
 }
 
 function isRaid(key: string): boolean {
+  const tfa = normalize(key);
+  if (tfa.startsWith('fractured archive')) {
+    return tfa === 'fractured archive' || TFA_PERSONAL_BEST_PATTERN.test(tfa);
+  }
   const lower = key.trim().toLowerCase();
   // A few synced keys arrive as one run-on phrase instead of using " - " to
   // separate the raid name from a mode suffix (e.g. "theatre of blood entry
@@ -214,6 +219,10 @@ function parseDoomDelveVariant(key: string): RaidVariant | null {
 // own flat entry per variant. Independent of categorize() - a grouped boss
 // keeps its normal category (e.g. The Nightmare stays under "Bosses").
 export function isGroupedVariant(key: string): boolean {
+  const tfa = normalize(key);
+  if (tfa.startsWith('fractured archive')) {
+    return tfa === 'fractured archive' || TFA_PERSONAL_BEST_PATTERN.test(tfa);
+  }
   const lower = key.trim().toLowerCase();
   return tzhaarChallengeNumber(key) !== undefined
     || parseCoxRunOnVariant(key) !== null
@@ -247,6 +256,19 @@ interface RaidVariant {
 }
 
 function parseRaidVariant(bossKey: string): RaidVariant {
+  const normalized = normalize(bossKey);
+  const tfa = normalized.match(TFA_PERSONAL_BEST_PATTERN);
+  if (tfa || normalized === 'fractured archive') {
+    const base = 'fractured archive';
+    const mode = tfa?.[1] ?? '';
+    return {
+      key: bossKey,
+      base,
+      mode,
+      heading: mode ? `${titleCase(base)} - ${titleCase(mode)}` : titleCase(base),
+      subLabel: tfa ? titleCase(normalized.split(' - ').at(-1)!) : 'Overall',
+    };
+  }
   const challengeNumber = tzhaarChallengeNumber(bossKey);
   if (challengeNumber !== undefined) {
     return {
@@ -581,7 +603,7 @@ export function getRaidModes(bosses: string[], base: string): RaidMode[] {
   return allGroups
     .filter((g) => g.heading === baseLabel || g.heading.startsWith(`${baseLabel} - `))
     .map((g) => ({
-      modeLabel: g.heading === baseLabel ? 'Normal' : g.heading.slice(baseLabel.length + 3),
+      modeLabel: g.heading === baseLabel ? (normalize(base) === 'fractured archive' ? 'Overall' : 'Normal') : g.heading.slice(baseLabel.length + 3),
       variants: g.variants,
     }));
 }

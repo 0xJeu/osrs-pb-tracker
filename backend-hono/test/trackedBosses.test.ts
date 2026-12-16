@@ -169,8 +169,8 @@ describe('sync input hardening', () => {
     'accepts legitimate key %s', (boss) => expect(isTrackedBoss(boss)).toBe(true),
   );
 
-  it('preserves all 161 production keys with exactly 165 normalized keys', () => {
-    expect(TRACKED_BOSS_KEYS.size).toBe(165);
+  it('preserves all 161 production keys with exactly 237 normalized keys (165 + 72 TFA)', () => {
+    expect(TRACKED_BOSS_KEYS.size).toBe(237);
     expect(productionKeys).toHaveLength(161);
     for (const key of productionKeys) expect(isTrackedBoss(key), key).toBe(true);
   });

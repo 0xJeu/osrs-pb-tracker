@@ -19,7 +19,6 @@ const TRACKED_BOSS_PREFIXES = [
   'gauntlet',
   'duke sucellus',
   'fortis colosseum',
-  'fractured archive',
   'sol heredit',
   'grotesque guardians',
   'hespori',
@@ -50,6 +49,9 @@ const TRACKED_BOSS_PREFIXES = [
 
 const TIMED_DOOM_DELVE_PATTERN = /^doom of mokhaiotl - delve (?:[1-8]|8\+)$/;
 
+// Personal completion records only. Keep mirrored in the other app's allowlist.
+export const TFA_PERSONAL_BEST_PATTERN = /^fractured archive - (?:(archive guardian|ezekiel|bork and the smorks|moia|dreadnoth the jellied|the dagon'hai|xarth|ocellus) - )?fastest overall \((?:solo|[2-8] players)\)$/;
+
 function normalize(boss: string): string {
   const lower = boss.trim().toLowerCase();
   return lower.startsWith('the ') ? lower.slice(4) : lower;
@@ -57,6 +59,11 @@ function normalize(boss: string): string {
 
 export function isTrackedBoss(boss: string): boolean {
   const normalized = normalize(boss);
+  // Preserve the pre-scoreboard overall key, but never prefix-allow arbitrary
+  // TFA suffixes (global/daily/practice/unknown encounters or team sizes).
+  if (normalized.startsWith('fractured archive')) {
+    return normalized === 'fractured archive' || TFA_PERSONAL_BEST_PATTERN.test(normalized);
+  }
   return TIMED_DOOM_DELVE_PATTERN.test(normalized)
     || TRACKED_BOSS_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
