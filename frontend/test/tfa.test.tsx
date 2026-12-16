@@ -11,7 +11,8 @@ import { bossBannerUrl } from '../src/lib/bossBanners';
 
 const base = 'fractured archive';
 const encounters = ['', 'Archive Guardian', 'Ezekiel', 'Bork and the Smorks', 'Moia', 'Dreadnoth the Jellied', "The Dagon'hai", 'Xarth', 'Ocellus'];
-const key = (encounter: string, size: number) => `Fractured Archive - ${encounter ? `${encounter} - ` : ''}Fastest Overall (${size} player)`;
+const size_ = (size: number) => (size === 1 ? 'solo' : `${size} players`);
+const key = (encounter: string, size: number) => `Fractured Archive - ${encounter ? `${encounter} - ` : ''}Fastest Overall (${size_(size)})`;
 const keys = encounters.flatMap((encounter) => Array.from({ length: 8 }, (_, i) => key(encounter, i + 1)));
 
 afterEach(cleanup);
@@ -25,7 +26,7 @@ describe('TFA grouping and contract', () => {
       expect(groupedBaseForKey(boss)).toBe(base);
       expect(groupedBaseForKey(`The ${boss}`)).toBe(base);
     }
-    for (const boss of ['tfa', key('Unknown', 1), key('', 0), key('', 9), key('', 10), key('Ocellus', 99), key('', 1).replace('1 player', '8+ player'), key('', 1).replace('1 player', '1 players'), key('', 1).replace(' - ', ' - Global - '), key('', 1).replace(' - ', ' - Practice - '), key('', 1).replace('Fastest Overall', 'Fastest Room')]) {
+    for (const boss of ['tfa', key('Unknown', 1), key('', 0), key('', 9), key('', 10), key('Ocellus', 99), key('', 1).replace('(solo)', '(8+ players)'), key('', 1).replace('(solo)', '(1 player)'), key('', 1).replace('(solo)', '(2 player)'), key('', 1).replace(' - ', ' - Global - '), key('', 1).replace(' - ', ' - Practice - '), key('', 1).replace('Fastest Overall', 'Fastest Room')]) {
       expect(isTrackedBoss(boss), boss).toBe(false);
       expect(isTrackedBoss(boss)).toBe(backendIsTrackedBoss(boss));
       expect(isGroupedVariant(boss)).toBe(false);

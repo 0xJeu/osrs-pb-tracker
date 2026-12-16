@@ -50,7 +50,7 @@ const TRACKED_BOSS_PREFIXES = [
 const TIMED_DOOM_DELVE_PATTERN = /^doom of mokhaiotl - delve (?:[1-8]|8\+)$/;
 
 // Personal completion records only. Keep mirrored in the other app's allowlist.
-export const TFA_PERSONAL_BEST_PATTERN = /^fractured archive - (?:(archive guardian|ezekiel|bork and the smorks|moia|dreadnoth the jellied|the dagon'hai|xarth|ocellus) - )?fastest overall \([1-8] player\)$/;
+export const TFA_PERSONAL_BEST_PATTERN = /^fractured archive - (?:(archive guardian|ezekiel|bork and the smorks|moia|dreadnoth the jellied|the dagon'hai|xarth|ocellus) - )?fastest overall \((?:solo|[2-8] players)\)$/;
 
 function normalize(boss: string): string {
   const lower = boss.trim().toLowerCase();
