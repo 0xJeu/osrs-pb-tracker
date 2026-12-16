@@ -5,7 +5,10 @@ import { isTrackedBoss } from './trackedBosses.js';
 
 // Reasons the plugin may report for a PB it refused to send. Anything else is
 // dropped so the admin view only ever shows codes we know how to read.
-export const PLUGIN_SKIP_REASONS = new Set(['below_floor', 'phase_leak', 'delve_leak']);
+// tfa_rounded: a TFA Personal time shown without fractional precision (whole seconds).
+// tfa_layout: the TFA scoreboard was open but unreadable; timeSeconds holds the
+// visible cell count, which tells unseen layouts apart (plugin shortcut).
+export const PLUGIN_SKIP_REASONS = new Set(['below_floor', 'phase_leak', 'delve_leak', 'tfa_rounded', 'tfa_layout']);
 export const MAX_SKIPPED_ENTRIES = 25;
 
 export type PbRejection = { boss: string; timeSeconds: number; reason: string; source: 'backend' | 'plugin' };
