@@ -66,22 +66,26 @@ source does not expose.
 ## Shared data and display contract to agree before implementation
 
 Preserve the currently deployed `fractured archive` identity and its icon,
-alias and styling. A compatible proposed grammar is:
+alias and styling. The agreed grammar is:
 
 ```text
-fractured archive - fastest overall (N player)
-fractured archive - <encounter> - fastest overall (N player)
+fractured archive - fastest overall (<size>)
+fractured archive - <encounter> - fastest overall (<size>)
 ```
 
-Here `N` is exactly 1–8, and `<encounter>` is one of the eight labels in the
-matrix, normalized consistently. Examples:
+Here `<size>` is `solo` or `N players` with `N` exactly 2–8, matching the
+existing Nightmare team-size keys, and `<encounter>` is one of the eight labels
+in the matrix, normalized consistently. Examples:
 
 ```text
-fractured archive - fastest overall (1 player)
-fractured archive - fastest overall (8 player)
-fractured archive - archive guardian - fastest overall (2 player)
-fractured archive - ocellus - fastest overall (8 player)
+fractured archive - fastest overall (solo)
+fractured archive - fastest overall (8 players)
+fractured archive - archive guardian - fastest overall (2 players)
+fractured archive - ocellus - fastest overall (8 players)
 ```
+
+(Decided 2026-12-16 by Steph: `solo` / `N players`, replacing the earlier
+proposed `(N player)` grammar.)
 
 Use the exact same normalization in the plugin, backend and frontend. Store
 numeric seconds without dropping the fractional precision supplied by the game.
