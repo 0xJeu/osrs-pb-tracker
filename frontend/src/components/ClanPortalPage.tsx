@@ -133,7 +133,7 @@ function SignedOut({ run, busy, signedIn, error }: SignedOutProps) {
         <h2>Your owner key</h2>
         <code>{key}</code>
         {/* Rendered but off-screen so a password manager offers to save the key on Sign in. */}
-        <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }}>
+        <div aria-hidden="true" className="clan-save-fields">
           <input name="username" autoComplete="username" value={clanName} readOnly tabIndex={-1} />
           <input name="ownerKey" type="password" autoComplete="new-password" value={key} readOnly tabIndex={-1} />
         </div>

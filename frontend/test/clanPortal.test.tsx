@@ -62,12 +62,19 @@ it('shows the owner key once, copies it and uses it to sign in', async () => {
   expect(screen.getByText(/will not be shown again/)).toBeVisible();
   const saved = document.querySelector<HTMLInputElement>('input[autocomplete="new-password"]');
   expect(saved?.value).toBe(ownerKey);
-  expect(saved?.form?.querySelector<HTMLInputElement>('input[autocomplete="username"]')?.value).toBe('Maple');
+  const username = saved?.form?.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+  expect(username?.value).toBe('Maple');
+  for (const field of [username, saved]) {
+    expect(field).toHaveAttribute('tabindex', '-1');
+    expect(field?.closest('[aria-hidden="true"]')).toBeInTheDocument();
+  }
   await click('Copy owner key');
   expect(writeText).toHaveBeenCalledWith(ownerKey);
+  expect(fetch).toHaveBeenCalledTimes(2);
   await click('Sign in');
   expect(await screen.findByText(/Waiting for approval/)).toBeVisible();
   expect(screen.queryByText(ownerKey)).toBeNull();
+  expect(saved).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(3);
   expect(fetch).toHaveBeenCalledWith('/api/portal/login', expect.objectContaining({ method: 'POST', body: JSON.stringify({ ownerKey }) }));
   for (const storage of [localStorage, sessionStorage]) expect(JSON.stringify(storage)).not.toContain('pbto_');

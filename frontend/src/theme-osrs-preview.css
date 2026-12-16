@@ -650,6 +650,7 @@
 .pbt .clan-page, .pbt .clan-docs { min-width: 0; overflow-wrap: anywhere; color-scheme: dark; }
 .pbt .clan-page a { color: var(--pbt-orange); text-decoration: underline; }
 .pbt .clan-page .recovery-form { margin: 18px 0; grid-template-columns: minmax(0, 1fr); }
+.pbt .clan-save-fields { position: absolute; left: -9999px; }
 .pbt .clan-panel { margin: 0; padding: 0; border: 0; min-width: 0; }
 .pbt .clan-row, .pbt .clan-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin: 12px 0; }
 .pbt .clan-tabs { margin: 24px 0; border-bottom: 1px solid var(--pbt-line); }
