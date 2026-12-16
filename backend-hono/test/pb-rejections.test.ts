@@ -67,6 +67,21 @@ describe('PB rejection diagnostics', () => {
     ]);
   });
 
+  it('records TFA scoreboard read diagnostics from the plugin', async () => {
+    expect((await sync({ Zulrah: 80 })).status).toBe(200);
+    const res = await sync({}, [
+      { boss: 'Fractured Archive - Ocellus - Fastest Overall (3 players)', seconds: 412, reason: 'tfa_rounded' },
+      { boss: 'fractured archive', seconds: 37, reason: 'tfa_layout' },
+      { boss: 'Fractured Archive - Ocellus - Fastest Overall (3 player)', seconds: 412, reason: 'tfa_rounded' },
+    ]);
+    expect(res.status).toBe(200);
+
+    expect(await rejectionRows()).toEqual([
+      { boss: 'fractured archive', timeSeconds: 37, reason: 'tfa_layout', source: 'plugin', seenCount: 1 },
+      { boss: 'fractured archive - ocellus - fastest overall (3 players)', timeSeconds: 412, reason: 'tfa_rounded', source: 'plugin', seenCount: 1 },
+    ]);
+  });
+
   it('accepts a skipped-only sync from a known player and counts repeats instead of adding rows', async () => {
     expect((await sync({ Zulrah: 80 })).status).toBe(200);
     const skipped = [{ boss: 'Yama', seconds: 28.8, reason: 'phase_leak' }];
