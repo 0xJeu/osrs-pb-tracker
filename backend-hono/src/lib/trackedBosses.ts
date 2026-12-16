@@ -207,12 +207,19 @@ export function trackedBaseName(boss: string): string | null {
 export function normalizePbEntries(entries: Array<[string, unknown]>) {
   const pbsByBoss = new Map<string, number>();
   const untrackedVariants = new Set<string>();
+  const belowFloor: Array<{ boss: string; timeSeconds: number }> = [];
   for (const [rawBoss, timeSeconds] of entries) {
     if (rawBoss.length > MAX_BOSS_KEY_LENGTH || rawBoss.includes('\u0000')) {
       continue;
     }
     const boss = rawBoss.trim().toLowerCase();
     if (!boss || typeof timeSeconds !== 'number' || !isReasonablePersonalBestTime(boss, timeSeconds)) {
+      // Kept for diagnostics: a valid number under a boss floor usually means
+      // a new RuneLite chat-parsing leak worth looking into.
+      const floor = MIN_REASONABLE_SECONDS_BY_BOSS.get(normalize(boss));
+      if (floor !== undefined && typeof timeSeconds === 'number' && timeSeconds > 0 && timeSeconds < floor) {
+        belowFloor.push({ boss, timeSeconds });
+      }
       continue;
     }
     if (isRedundantDuplicateKey(boss)) {
@@ -230,5 +237,5 @@ export function normalizePbEntries(entries: Array<[string, unknown]>) {
       pbsByBoss.set(boss, timeSeconds);
     }
   }
-  return { pbsByBoss, untrackedVariants: [...untrackedVariants] };
+  return { pbsByBoss, untrackedVariants: [...untrackedVariants], belowFloor };
 }
