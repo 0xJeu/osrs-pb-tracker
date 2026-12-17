@@ -1,0 +1,1 @@
+ALTER TABLE "clan_requests" ADD COLUMN "wom_check" jsonb;

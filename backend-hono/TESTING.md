@@ -429,6 +429,9 @@ rm -rf "$logs"
 
 ### Clan portal API
 
+The admin WOM check is informational only. A code rollback leaves the nullable `wom_check` column in place and old code ignores it. Dropping the column is Steph-only and never needed for rollback.
+
+
 `CLAN_PORTAL_SESSION_SECRET` signs seven-day owner cookies. Use a separate
 base64 key of at least 32 random bytes. Without it or a valid webhook signing
 master key every portal route returns 503. Forwarding may stay off during
@@ -470,6 +473,10 @@ owner=$(jq -er .ownerKey <<<"$request")
 jq 'del(.ownerKey)' <<<"$request"
 jq -nc '{username:"admin",password:env.RECOVERY_ADMIN_PASSWORD}' | oversight login --data-binary @-
 oversight clans/requests
+# This makes one WOM call only when nothing is stored or on explicit refresh, even after a failed check.
+oversight "clans/requests/$rid/wom-check" -X POST
+# Optional refresh
+oversight "clans/requests/$rid/wom-check?refresh=1" -X POST
 approved=$(oversight "clans/requests/$rid/approve" -d '{}')
 cid=$(jq -er .clan.id <<<"$approved")
 signin

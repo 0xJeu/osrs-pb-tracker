@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest';
+import { app } from '../src/app.js';
 import { db } from '../src/db/client.js';
 import { clanCodes, clans } from '../src/db/schema.js';
 import { clanRequest } from './clanFixtures.js';
-import { admin, json, login, portal, register } from './portalFixtures.js';
+import { admin, adminBase, json, login, portal, register } from './portalFixtures.js';
 
 it('lists safe canonical requests and makes a single atomic approval decision', async () => {
   const a = await register();
@@ -63,4 +64,72 @@ it('renames a clan and transfers legacy ownership with verification', async () =
   expect(clan).toMatchObject({ legacyUrl: url, legacyUrlVerifiedAt: expect.any(String) });
   expect((await json(b.call('/clan'))).clan).toMatchObject({ legacyUrl: null, legacyChallengePending: false });
   expect((await json(admin(path + '/legacy-url', 'PATCH', { url: null }))).clan.legacyUrl).toBeNull();
+}, 60000);
+
+const womGroup = { id: 1555, name: 'Group', clanChat: 'Chat', memberCount: 12, verified: false };
+
+function mockWom() {
+  const original = globalThis.fetch;
+  const wom = vi.fn(async () => Response.json(womGroup));
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    return url.startsWith('https://api.wiseoldman.net/') ? wom() : original(input, init);
+  });
+  return wom;
+}
+
+it('caches group details for admins only and refreshes on demand', async () => {
+  const wom = mockWom();
+  const a = await register();
+  const path = '/requests/' + a.requestId;
+  const check = path + '/wom-check';
+  expect((await json(admin('/requests', 'GET'))).requests[0].womCheck).toBeNull();
+  expect(wom).not.toHaveBeenCalled();
+  const first = (await json(admin(check))).request.womCheck;
+  expect(first).toEqual({ status: 'found', checkedAt: expect.any(String), name: 'Group',
+    clanChat: 'Chat', memberCount: 12, verified: false });
+  expect(wom).toHaveBeenCalledTimes(1);
+  expect((await json(admin(check))).request.womCheck).toEqual(first);
+  expect((await json(admin('/requests', 'GET'))).requests[0].womCheck).toEqual(first);
+  expect(JSON.stringify(await json(a.call('/session')))).not.toContain('womCheck');
+  expect(wom).toHaveBeenCalledTimes(1);
+  wom.mockResolvedValueOnce(Response.json({ ...womGroup, memberCount: 13 }));
+  const refreshed = (await json(admin(check + '?refresh=1'))).request.womCheck;
+  expect(refreshed.memberCount).toBe(13);
+  expect(refreshed.checkedAt).not.toBe(first.checkedAt);
+  expect(wom).toHaveBeenCalledTimes(2);
+  await json(admin(path + '/reject'));
+  await json(admin(check), 409, 'REQUEST_NOT_PENDING');
+  expect(wom).toHaveBeenCalledTimes(2);
+}, 60000);
+
+it('stores unavailable checks across owner key resets and allows approval after a 404', async () => {
+  const wom = mockWom().mockRejectedValueOnce(new Error('offline'));
+  const a = await register();
+  const path = '/requests/' + a.requestId;
+  const check = path + '/wom-check';
+  const failed = (await json(admin(check))).request.womCheck;
+  expect(failed.status).toBe('unavailable');
+  await json(admin(path + '/reset-owner-key'));
+  expect((await json(admin(check))).request.womCheck).toEqual(failed);
+  expect(wom).toHaveBeenCalledTimes(1);
+  wom.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  expect((await json(admin(check + '?refresh=1'))).request.womCheck.status).toBe('not_found');
+  await a.approve();
+  await json(admin(check + '?refresh=1'), 409, 'REQUEST_NOT_PENDING');
+  expect(wom).toHaveBeenCalledTimes(2);
+}, 60000);
+
+it('rejects unauthenticated or invalid group checks before contacting WOM', async () => {
+  const wom = mockWom();
+  const a = await register();
+  const check = '/requests/' + a.requestId + '/wom-check';
+  await json(app.request(adminBase + check, { method: 'POST' }), 401, 'UNAUTHORIZED');
+  for (const id of ['bad', '2147483647']) {
+    await json(admin('/requests/' + id + '/wom-check'), 404, 'REQUEST_NOT_FOUND');
+  }
+  for (const query of ['refresh=2', 'x=1', 'refresh=1&refresh=1', 'refresh=1&x=1']) {
+    await json(admin(check + '?' + query), 400, 'INVALID_QUERY');
+  }
+  expect(wom).not.toHaveBeenCalled();
 }, 60000);
