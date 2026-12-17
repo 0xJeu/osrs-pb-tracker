@@ -1,3 +1,4 @@
+import type { WomGroupCheck } from '../lib/womGroupCheck.js';
 import { sql } from 'drizzle-orm';
 import { bigserial, uuid, uniqueIndex, check, bigint, pgTable, serial, integer, text, real, timestamp, unique, index, jsonb } from 'drizzle-orm/pg-core';
 
@@ -299,6 +300,7 @@ export const clanRequests = pgTable('clan_requests', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
   womGroupId: integer('wom_group_id').notNull(),
+  womCheck: jsonb('wom_check').$type<WomGroupCheck>(),
   status: text('status', { enum: ['pending', 'approved', 'rejected', 'deleted'] }).notNull().default('pending'),
   ownerKeyHash: text('owner_key_hash').notNull().unique(),
   sessionEpoch: integer('session_epoch').notNull().default(1),

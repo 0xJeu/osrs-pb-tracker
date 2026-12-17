@@ -8,6 +8,7 @@ import { clanSummaries, parseId, requestView, uniqueConflict } from '../lib/clan
 import { normalizeLegacyUrl } from '../lib/clanCode.js';
 import { deriveSlug, ownerKey, retentionMs, validSecret, validSlug } from '../lib/clanPortalAuth.js';
 import { hashSecret } from '../lib/secret.js';
+import { checkWomGroup } from '../lib/womGroupCheck.js';
 
 const adminClans = new Hono();
 
@@ -38,7 +39,7 @@ async function summary(c: Context, id: number) {
 }
 
 function adminView(row: typeof clanRequests.$inferSelect) {
-  return { ...requestView(row), clanId: row.clanId };
+  return { ...requestView(row), clanId: row.clanId, womCheck: row.womCheck };
 }
 
 adminClans.get('/requests', async c => {
@@ -53,7 +54,7 @@ adminClans.get('/requests', async c => {
   return c.json({ requests: rows.map(adminView) });
 });
 
-for (const action of ['approve', 'reject', 'reset-owner-key']) {
+for (const action of ['approve', 'reject', 'reset-owner-key', 'wom-check']) {
   adminClans.post(`/requests/:id/${action}`, async c => {
     const requestId = parseId(c.req.param('id'));
     const [row] = requestId ? await db.select().from(clanRequests).where(eq(clanRequests.id, requestId)) : [];
@@ -71,6 +72,22 @@ for (const action of ['approve', 'reject', 'reset-owner-key']) {
       return c.json({ ownerKey: key });
     }
     if (row.status !== 'pending') return notPending(c);
+    if (action === 'wom-check') {
+      const query = new URL(c.req.url).searchParams;
+      if (query.size && (query.size !== 1 || query.get('refresh') !== '1')) {
+        return c.json({ error: 'Invalid query.', code: 'INVALID_QUERY' }, 400);
+      }
+      if (row.womCheck && !query.size) {
+        log();
+        return c.json({ request: adminView(row) });
+      }
+      const womCheck = await checkWomGroup(row.womGroupId);
+      const [changed] = await db.update(clanRequests).set({ womCheck })
+        .where(and(eq(clanRequests.id, requestId), eq(clanRequests.status, 'pending'))).returning();
+      if (!changed) return notPending(c);
+      log();
+      return c.json({ request: adminView(changed) });
+    }
     if (action === 'reject') {
       const [changed] = await db.update(clanRequests).set({ status: 'rejected', decidedAt: now })
         .where(and(eq(clanRequests.id, requestId), eq(clanRequests.status, 'pending'))).returning();
