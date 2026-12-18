@@ -27,7 +27,7 @@ export function checkSlug(slug?: string): asserts slug is string {
 
 // The CLI checks the target before importing the database, as does test/setup.ts.
 export async function createClan(
-  slug: string, name: string, webhookUrl: string | undefined, legacyUrl: string | undefined, now: Date, requestId?: number
+  slug: string, name: string, webhookUrl: string | undefined, legacyUrl: string | undefined, now: Date, requestId?: number, rawActivities = false
 ) {
   checkSlug(slug);
   if (!name.trim() || name.length > 80 || name.includes('\0')) throw new UsageError('Invalid --name');
@@ -47,9 +47,9 @@ export async function createClan(
     // leaves the INSERT empty, so neither dependent write can run.
     const inserted = await sql`
       WITH created AS (
-        INSERT INTO clans (id, slug, name, webhook_url, legacy_url, legacy_url_verified_at,
+        INSERT INTO clans (id, slug, name, webhook_url, legacy_url, legacy_url_verified_at, raw_activities,
                            api_key_hash, created_at, updated_at)
-        SELECT ${id}, ${slug}, ${name}, ${webhookUrl ?? null}, ${legacy}, ${legacy ? now : null},
+        SELECT ${id}, ${slug}, ${name}, ${webhookUrl ?? null}, ${legacy}, ${legacy ? now : null}, ${rawActivities},
                ${hashSecret(apiKey)}, ${now}, ${now}
         WHERE ${requestId ?? null}::int IS NULL OR EXISTS (
           SELECT 1 FROM clan_requests WHERE id = ${requestId ?? null} AND status = 'pending' FOR UPDATE

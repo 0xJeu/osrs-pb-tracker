@@ -29,6 +29,7 @@ export async function runClanCommand([command, ...args]: string[], now: Date): P
       name: { type: 'string' },
       'webhook-url': { type: 'string' },
       'legacy-url': { type: 'string' },
+      'raw-activities': { type: 'boolean' },
       shell: { type: 'boolean' },
       url: { type: 'string' },
       none: { type: 'boolean' },
@@ -39,7 +40,7 @@ export async function runClanCommand([command, ...args]: string[], now: Date): P
   });
   const { slug, shell, url, none } = values;
   if (command === 'create') {
-    const result = await createClan(slug ?? '', values.name ?? '', values['webhook-url'], values['legacy-url'], now);
+    const result = await createClan(slug ?? '', values.name ?? '', values['webhook-url'], values['legacy-url'], now, undefined, values['raw-activities']);
     if (!shell) return JSON.stringify(result);
     return [
       `export CLAN_CODE=${result.code}`,

@@ -11,8 +11,8 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllEnvs(); });
 
-export function createClan(slug: string, webhookUrl?: string, legacyUrl?: string) {
-  return register(slug, slug, webhookUrl, legacyUrl, new Date());
+export function createClan(slug: string, webhookUrl?: string, legacyUrl?: string, rawActivities = false) {
+  return register(slug, slug, webhookUrl, legacyUrl, new Date(), undefined, rawActivities);
 }
 
 export async function syncClan(clanCode: unknown, overrides: Record<string, unknown> = {}) {
