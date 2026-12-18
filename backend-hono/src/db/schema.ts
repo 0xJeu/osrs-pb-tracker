@@ -1,6 +1,6 @@
 import type { WomGroupCheck } from '../lib/womGroupCheck.js';
 import { sql } from 'drizzle-orm';
-import { bigserial, uuid, uniqueIndex, check, bigint, pgTable, serial, integer, text, real, timestamp, unique, index, jsonb } from 'drizzle-orm/pg-core';
+import { bigserial, boolean, uuid, uniqueIndex, check, bigint, pgTable, serial, integer, text, real, timestamp, unique, index, jsonb } from 'drizzle-orm/pg-core';
 
 // A trigger-maintained revision for the public read model. Statement-level
 // triggers on players, player_name_history, and personal_bests increment this
@@ -283,6 +283,7 @@ export const clans = pgTable('clans', {
   webhookUrl: text('webhook_url'),
   legacyUrl: text('legacy_url').unique(),
   legacyUrlVerifiedAt: clanTimestamp('legacy_url_verified_at'),
+  rawActivities: boolean('raw_activities').notNull().default(false),
   apiKeyHash: text('api_key_hash').notNull().unique(),
   signingSecretVersion: integer('signing_secret_version').notNull().default(1),
   consecutiveFailures: integer('consecutive_failures').notNull().default(0),
@@ -333,6 +334,8 @@ export const clanMemberships = pgTable('clan_memberships', {
   joinedAt: clanTimestamp('joined_at').notNull(),
   leftAt: clanTimestamp('left_at'),
   leftReason: text('left_reason'),
+  // Hash of the last untracked set sent as pb.reported. Holds no times.
+  reportedHash: text('reported_hash'),
 }, (t) => ({
   membership: unique().on(t.clanId, t.playerId),
   active: uniqueIndex('clan_active_membership').on(t.playerId).where(sql`${t.status} = 'active'`),
@@ -391,3 +394,13 @@ export const pbRejections = pgTable(
     lastSeenIdx: index('idx_pb_rejections_last_seen_at').on(table.lastSeenAt),
   })
 );
+
+// Names only: which untracked activity keys clients send, so we can decide what
+// to track next. No player and no time, so it holds nothing personal. Only
+// authorized syncs write here.
+export const untrackedPbKeys = pgTable('untracked_pb_keys', {
+  key: text('key').primaryKey(),
+  seenCount: integer('seen_count').notNull().default(1),
+  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+});

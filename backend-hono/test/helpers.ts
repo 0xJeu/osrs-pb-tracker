@@ -11,6 +11,7 @@ import {
   players,
   recoveryAdminLoginLimits,
   syncAttempts,
+  untrackedPbKeys,
 } from '../src/db/schema.js';
 
 export async function truncateAll() {
@@ -30,6 +31,7 @@ export async function truncateAll() {
     db.delete(playerNameHistory),
     db.delete(players),
     db.delete(feedback),
+    db.delete(untrackedPbKeys),
   ]);
 }
 
