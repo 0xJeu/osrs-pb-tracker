@@ -9,6 +9,7 @@
     "dev:test": "tsx scripts/run-guarded-dev.ts destructive-test",
     "dev:staging": "tsx scripts/run-guarded-dev.ts seeded-staging",
     "test:unit": "vitest run --config vitest.unit.config.ts",
+    "e2e:clan-raw-feed:test": "tsx scripts/check-clan-raw-feed-e2e.ts",
     "clans:test": "tsx scripts/clan-admin.ts destructive-test",
     "clans:staging": "tsx scripts/clan-admin.ts seeded-staging",
     "test": "vitest run",

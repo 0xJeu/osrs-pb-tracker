@@ -527,6 +527,23 @@ In a second terminal in `frontend/`, run
 `PBT_DEV_API_PROXY=http://127.0.0.1:3000 VITE_API_BASE_URL= npm run dev`.
 Open `/clans` on the Vite origin so the portal cookie travels through the proxy.
 
+### Clan raw activity feed
+
+`npm run e2e:clan-raw-feed:test -- --confirm` simulates the plugin's two sends
+with fake players against the destructive test branch only (`.env.test`, guarded;
+it needs `--confirm` and cleans up its own `e2e-raw-*` fixtures). It starts a
+loopback webhook receiver and a fake clan route, and prints a PASS or FAIL line
+per hop. Set up as in `factory/notes/verify.md` and run one database job at a
+time. Create a clan for manual driving with `create --raw-activities`.
+
+Rollback: a code rollback leaves `clans.raw_activities`, `clan_memberships.reported_hash`
+and `untracked_pb_keys` in place, and old code ignores them. To stop raw events
+without a deploy, set `raw_activities = false` for the clan. With forwarding off,
+pending `pb.reported` rows still expire after 72 hours and are blanked by the daily
+cron. Before a code rollback, set `raw_activities = false` and wait until no
+`pb.reported` row is `pending` or `in_flight`, because old code would deliver them
+with their times. Dropping the table or columns is Steph-only and never needed.
+
 ### Rollback and rotation
 
 - To stop all sharing, unset `CLAN_FORWARDING_ENABLED` in Vercel and redeploy.
