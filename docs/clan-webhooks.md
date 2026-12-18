@@ -94,6 +94,7 @@ replaces your snapshot. On a PB update, keep the faster time for each boss.
 | `pb.updated` | `{"player":{"id":61,"displayName":"Maple"},"pbs":[{"boss":"vorkath","timeSeconds":58.2,"recordedAt":"2026-12-13T18:04:05.101Z"}]}` |
 | `member.renamed` | `{"player":{"id":61,"displayName":"Oak"},"previousDisplayName":"Maple"}` |
 | `member.left` | `{"player":{"id":61,"displayName":"Oak"},"reason":"opted_out"}` |
+| `pb.reported` | `{"player":{"id":61,"displayName":"Maple"},"validated":false,"pbs":[{"key":"brutus","timeSeconds":5},{"key":"tempoross","timeSeconds":334.2}],"preciseTiming":true}` |
 | `webhook.test` | `{"message":"PB Tracker webhook test"}` |
 
 A migrated member has `joinedVia: "legacy_url"`. A switch to another clan
@@ -153,6 +154,27 @@ single space in the body matters.
 | Timestamp | `1614265330` |
 | Body | `{"test": 2432232314}` |
 | Expected signature | `v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=` |
+
+### Raw activity reports (`pb.reported`)
+
+`pb.reported` is opt-in per clan (`raw_activities`, set by PB Tracker) and
+needs a webhook URL. It carries the player's activity times that PB Tracker
+does not track as PBs, such as `tempoross` or `brutus`, in `pbs`
+(`key`, `timeSeconds`) sorted by key. It is sent only when that set changes
+for a player, and in full when the player joins. The times are unverified
+(`validated: false`) and are exactly what the player's plugin reported, so keep
+the fastest time per key. `preciseTiming` is `true` or `false` when the
+plugin says so, otherwise `null`. Tracked bosses stay in `member.joined` and
+`pb.updated`.
+
+Within one sync, `member.joined` has a lower `sequence` than the `pb.reported`
+queued with it, but retries can still reorder delivery. Upsert the player from
+`pb.reported`, which carries `player`, instead of assuming a join came first.
+
+PB Tracker does not keep these times. Once a `pb.reported` is delivered or
+dead-lettered, its `pbs` become `[]` in the event log and in redelivery. A
+batch that expires before delivery is lost until the player's next sync with
+untracked times, which sends the full set again.
 
 ## Recover from an outage
 
@@ -232,3 +254,15 @@ Ignore new optional fields and acknowledge unknown event types with 2xx.
 These additions keep `schemaVersion: 1`. Breaking changes introduce
 `schemaVersion: 2` with at least 90 days of continued v1 delivery for
 existing v1 clans.
+
+### Sync request fields
+
+`POST /api/sync` accepts these optional fields next to the existing ones. The
+contract is add-only: existing fields never change meaning, and requests
+without the new fields behave as before.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `rawPbs` | object of `{key: seconds}`, at most 500 keys | Other timed activities. Only the key names are kept, to learn which activities exist. Times are never stored or shared from this field. Ignored if not an object. |
+| `preciseTiming` | boolean | Whether the player's times are precise. Any other value counts as absent. |
+| `legacyClanUrl` | string | As before: the clan server URL used to join a clan that has verified it. |

@@ -35,7 +35,11 @@ export function resetClanDelivery() {
   warned = false;
 }
 
-async function maintain(now: Date, signal: AbortSignal, background: boolean) {
+// Times in pb.reported are kept only until it is delivered or lost.
+const BLANK_REPORTED = "CASE WHEN type = 'pb.reported' THEN jsonb_set(data, '{pbs}', '[]') ELSE data END";
+
+// reportedOnly is the forwarding-off sweep: it expires pb.reported rows and nothing else.
+async function maintain(now: Date, signal: AbortSignal, background: boolean, reportedOnly = false) {
   // Explicit redelivery retains dead_lettered_at through the first new attempt.
   // Its delivery window starts at requeue, without changing the envelope.
   const cutoff = expiryCutoff(now);
@@ -45,10 +49,13 @@ async function maintain(now: Date, signal: AbortSignal, background: boolean) {
   const [counts] = await db.$client(`
     WITH expired AS (
       UPDATE clan_events SET status = 'dead_letter', dead_lettered_at = $1, last_error = 'expired',
-        locked_until = NULL, next_attempt_at = NULL
+        locked_until = NULL, next_attempt_at = NULL, data = ${BLANK_REPORTED}
       WHERE status IN ('pending', 'in_flight') AND occurred_at <= $2 AND ($3::timestamptz IS NULL OR occurred_at > $3)
-        AND (dead_lettered_at IS NULL OR next_attempt_at <= $2)
-      RETURNING 1
+        AND (dead_lettered_at IS NULL OR next_attempt_at <= $2) AND (NOT $5::boolean OR type = 'pb.reported')
+      RETURNING clan_id, player_id, type
+    ), cleared AS (
+      UPDATE clan_memberships m SET reported_hash = NULL FROM expired e
+      WHERE e.type = 'pb.reported' AND m.clan_id = e.clan_id AND m.player_id = e.player_id
     ), events AS (
       DELETE FROM clan_events WHERE occurred_at <= $3 RETURNING status
     ), memberships AS (
@@ -57,7 +64,7 @@ async function maintain(now: Date, signal: AbortSignal, background: boolean) {
     SELECT (SELECT count(*) FROM expired) +
            (SELECT count(*) FROM events WHERE status IN ('pending', 'in_flight')) AS expired,
            (SELECT count(*) FROM events) + (SELECT count(*) FROM memberships) AS pruned
-  `, [now, cutoff, eventCutoff, membershipCutoff],
+  `, [now, cutoff, eventCutoff, membershipCutoff, reportedOnly],
   { fetchOptions: { signal } });
   return { expired: Number(counts.expired), pruned: Number(counts.pruned) };
 }
@@ -124,9 +131,14 @@ async function finish(row: Claim, now: Date, result: DeliveryResult, random: () 
     WITH finished AS (
       UPDATE clan_events SET status = $3, attempt_count = $4, next_attempt_at = $5,
         dead_lettered_at = $6, last_http_status = $7, last_error = $8,
-        last_attempt_at = $9, delivered_at = $10, locked_until = NULL
+        last_attempt_at = $9, delivered_at = $10, locked_until = NULL,
+        data = CASE WHEN $3 = 'pending' THEN data ELSE ${BLANK_REPORTED} END
       WHERE seq = $1 AND status = 'in_flight' AND locked_until = $2
-      RETURNING clan_id
+      RETURNING clan_id, player_id, type, status
+    ), cleared AS (
+      UPDATE clan_memberships m SET reported_hash = NULL FROM finished f
+      WHERE f.type = 'pb.reported' AND f.status = 'dead_letter'
+        AND m.clan_id = f.clan_id AND m.player_id = f.player_id
     )
     UPDATE clans SET consecutive_failures = $11, retry_after = $12, updated_at = $9,
       last_success_at = CASE WHEN $3 = 'delivered' THEN $9 ELSE last_success_at END,
@@ -140,7 +152,10 @@ async function finish(row: Claim, now: Date, result: DeliveryResult, random: () 
 
 export async function drainClans(now: Date, options: Options = {}) {
   const totals = { delivered: 0, failed: 0, deadLettered: 0, expired: 0, pruned: 0 };
-  if (process.env.CLAN_FORWARDING_ENABLED !== 'true') return totals;
+  if (process.env.CLAN_FORWARDING_ENABLED !== 'true') {
+    totals.expired = (await maintain(now, AbortSignal.timeout(8000), true, true)).expired;
+    return totals;
+  }
   const budget = options.background ? 8000 : 50_000;
   const deadline = performance.now() + budget;
   const signal = AbortSignal.timeout(budget);

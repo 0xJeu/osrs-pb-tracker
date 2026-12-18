@@ -30,6 +30,7 @@ import {
 } from '../lib/syncReplay.js';
 import { normalizePbEntries } from '../lib/trackedBosses.js';
 import { parsePluginSkipped, recordPbRejections } from '../lib/pbRejections.js';
+import { recordUntrackedKeys } from '../lib/untrackedKeys.js';
 import { getPublicReadModelConfig } from '../lib/public-read-model/config.js';
 import { publishPublicSnapshot } from '../lib/public-read-model/service.js';
 import { commitClanSync } from '../lib/clanSync.js';
@@ -48,6 +49,9 @@ interface SyncBody {
   displayName?: unknown;
   installSecret?: unknown;
   pbs?: unknown;
+  // Optional: other timed activities, used for key names only. Times are never stored.
+  rawPbs?: unknown;
+  preciseTiming?: unknown;
   // Optional: PBs the plugin's own guards refused to send, for diagnostics.
   skipped?: unknown;
 }
@@ -498,13 +502,21 @@ sync.post('/', async (c) => {
   if (Object.keys(pbs).length > MAX_PB_KEYS) {
     return c.json({ error: `pbs must contain at most ${MAX_PB_KEYS} keys` }, 400);
   }
+  const rawPbs = body?.rawPbs && typeof body.rawPbs === 'object' && !Array.isArray(body.rawPbs)
+    ? body.rawPbs as Record<string, unknown>
+    : null;
+  if (rawPbs && Object.keys(rawPbs).length > MAX_PB_KEYS) {
+    return c.json({ error: `rawPbs must contain at most ${MAX_PB_KEYS} keys` }, 400);
+  }
+  const preciseTiming = typeof body?.preciseTiming === 'boolean' ? body.preciseTiming : null;
 
   const platformIdentity = c.req.header('x-vercel-forwarded-for')?.split(',')[0]?.trim();
   const localIdentity = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
   const clientIp = platformIdentity || localIdentity || null;
   const secretHash = hashSecret(installSecret);
   const entries = Object.entries(pbs as Record<string, unknown>);
-  const { pbsByBoss, untrackedVariants, belowFloor } = normalizePbEntries(entries);
+  const { pbsByBoss, untrackedVariants, belowFloor, untracked } = normalizePbEntries(entries);
+  const rawUntracked = rawPbs ? normalizePbEntries(Object.entries(rawPbs)).untracked : new Map<string, number>();
   const rejections = [
     ...belowFloor.map((b) => ({ ...b, reason: 'below_floor', source: 'backend' as const })),
     ...parsePluginSkipped(body?.skipped),
@@ -718,6 +730,7 @@ sync.post('/', async (c) => {
   }
 
   await recordPbRejections(playerId, rejections);
+  await recordUntrackedKeys(new Set([...untracked.keys(), ...rawUntracked.keys()]));
 
   const finalMetadataChanged = created || committed.metadataChanged;
   const finalNamesToInvalidate = created ? namesToInvalidate : committed.namesToInvalidate;
@@ -727,17 +740,17 @@ sync.post('/', async (c) => {
   const hasChoice = enabled && (body?.clanCode !== undefined || body?.legacyClanUrl !== undefined);
   const memberChange = !created && (changedBosses.length > 0 || committed.previousName !== null);
   let clan;
-  if (hasChoice || (enabled && memberChange)) {
+  if (hasChoice || (enabled && (memberChange || untracked.size > 0))) {
     try {
       const result = await commitClanSync({
         playerId, displayName, previousName: committed.previousName,
         changes: Object.fromEntries(changedBosses.map(boss => [boss, pbsByBoss.get(boss)!])),
-        clanCode: body?.clanCode, legacyClanUrl: body?.legacyClanUrl,
+        clanCode: body?.clanCode, legacyClanUrl: body?.legacyClanUrl, untracked, preciseTiming,
       }, new Date());
       clan = result.response;
       c.set('pendingWebhook', result.pending);
       // A -> B -> A with identical PBs must apply the last choice too.
-      if (hasChoice) await invalidatePlayerSyncReplay(playerId);
+      if (hasChoice || result.reportedQueued) await invalidatePlayerSyncReplay(playerId);
     } catch {
       console.warn('Clan sync failed after authorized PB commit');
     }

@@ -14,6 +14,7 @@ internal.get('/clan-deliveries/drain', async (c) => {
     return c.json({ error: 'Unauthorized.', code: 'UNAUTHORIZED' }, 401);
   }
   if (process.env.CLAN_FORWARDING_ENABLED !== 'true') {
+    await drainClans(new Date());
     return c.json({ ok: true, skipped: 'disabled' });
   }
   return c.json({ ok: true, ...await drainClans(new Date()) });

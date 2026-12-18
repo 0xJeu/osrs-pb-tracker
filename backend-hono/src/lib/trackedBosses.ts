@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Matching is exact, by owner decision. The set comes from the plugin's key
  * builders and the production key list of 2026-12-06. Dropped variants of
@@ -215,6 +217,7 @@ export function trackedBaseName(boss: string): string | null {
 export function normalizePbEntries(entries: Array<[string, unknown]>) {
   const pbsByBoss = new Map<string, number>();
   const untrackedVariants = new Set<string>();
+  const untracked = new Map<string, number>();
   const belowFloor: Array<{ boss: string; timeSeconds: number }> = [];
   for (const [rawBoss, timeSeconds] of entries) {
     if (rawBoss.length > MAX_BOSS_KEY_LENGTH || rawBoss.includes('\u0000')) {
@@ -229,6 +232,10 @@ export function normalizePbEntries(entries: Array<[string, unknown]>) {
         belowFloor.push({ boss, timeSeconds });
       }
       continue;
+    }
+    if (!isTrackedBoss(boss)) {
+      const pending = untracked.get(boss);
+      if (pending === undefined || timeSeconds < pending) untracked.set(boss, timeSeconds);
     }
     if (isRedundantDuplicateKey(boss)) {
       continue;
@@ -245,5 +252,15 @@ export function normalizePbEntries(entries: Array<[string, unknown]>) {
       pbsByBoss.set(boss, timeSeconds);
     }
   }
-  return { pbsByBoss, untrackedVariants: [...untrackedVariants], belowFloor };
+  return { pbsByBoss, untrackedVariants: [...untrackedVariants], belowFloor, untracked };
+}
+
+// Sorted by key (code units) so the hash and the webhook payload are stable.
+export function sortedUntracked(untracked: Map<string, number>) {
+  return [...untracked].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, timeSeconds]) => ({ key, timeSeconds }));
+}
+
+export function untrackedHash(untracked: Map<string, number>) {
+  return createHash('sha256').update(JSON.stringify(sortedUntracked(untracked))).digest('hex');
 }
