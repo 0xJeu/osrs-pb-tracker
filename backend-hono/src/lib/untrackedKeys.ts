@@ -17,7 +17,8 @@ export async function recordUntrackedKeys(keys: Set<string>, now = new Date()) {
   } catch (error) {
     console.warn('Failed to record untracked keys', {
       count: keys.size,
-      error: error instanceof Error ? error.message : 'unknown error',
+      // The driver message carries the query parameters, which are the key names.
+      error: error instanceof Error ? error.name : 'unknown error',
     });
   }
 }

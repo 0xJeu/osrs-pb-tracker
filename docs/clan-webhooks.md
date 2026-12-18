@@ -167,6 +167,10 @@ the fastest time per key. `preciseTiming` is `true` or `false` when the
 plugin says so, otherwise `null`. Tracked bosses stay in `member.joined` and
 `pb.updated`.
 
+Within one sync, `member.joined` has a lower `sequence` than the `pb.reported`
+queued with it, but retries can still reorder delivery. Upsert the player from
+`pb.reported`, which carries `player`, instead of assuming a join came first.
+
 PB Tracker does not keep these times. Once a `pb.reported` is delivered or
 dead-lettered, its `pbs` become `[]` in the event log and in redelivery. A
 batch that expires before delivery is lost until the player's next sync with

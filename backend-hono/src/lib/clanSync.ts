@@ -83,23 +83,23 @@ export async function commitClanSync(input: ClanSync, now: Date) {
           AND c.status = 'active' AND c.raw_activities AND c.webhook_url IS NOT NULL
           AND cm.reported_hash IS DISTINCT FROM $14::text
         RETURNING m.clan_id
-      ), events (id, clan_id, kind, detail) AS (
-        SELECT $6::uuid, clan_id, 'member.left', jsonb_build_object('reason', left_reason) FROM departed
+      ), events (id, clan_id, kind, detail, ord) AS (
+        SELECT $6::uuid, clan_id, 'member.left', jsonb_build_object('reason', left_reason), 0 FROM departed
         UNION ALL
         SELECT $7::uuid, clan_id, 'member.joined', jsonb_build_object('joinedVia', $4, 'pbs',
           (SELECT coalesce(jsonb_agg(jsonb_build_object('boss', boss, 'timeSeconds', time_seconds,
-            'recordedAt', recorded) ORDER BY boss), '[]') FROM snapshot)) FROM joined
+            'recordedAt', recorded) ORDER BY boss), '[]') FROM snapshot)), 1 FROM joined
         UNION ALL
         SELECT $8::uuid, id, 'pb.updated', jsonb_build_object('pbs',
           (SELECT jsonb_agg(jsonb_build_object('boss', boss, 'timeSeconds', $9::jsonb -> boss,
-            'recordedAt', recorded) ORDER BY boss) FROM snapshot WHERE $9::jsonb ? boss))
+            'recordedAt', recorded) ORDER BY boss) FROM snapshot WHERE $9::jsonb ? boss)), 2
         FROM existing WHERE $9::jsonb <> '{}'
         UNION ALL
-        SELECT $10::uuid, id, 'member.renamed', jsonb_build_object('previousDisplayName', $11::text)
+        SELECT $10::uuid, id, 'member.renamed', jsonb_build_object('previousDisplayName', $11::text), 3
         FROM existing WHERE $11::text IS NOT NULL
         UNION ALL
         SELECT $16::uuid, clan_id, 'pb.reported', jsonb_build_object('validated', false,
-          'pbs', $13::jsonb, 'preciseTiming', $15::jsonb)
+          'pbs', $13::jsonb, 'preciseTiming', $15::jsonb), 4
         FROM (SELECT clan_id FROM reported UNION ALL SELECT clan_id FROM joined WHERE reported_hash IS NOT NULL) r
       ), queued AS (
         INSERT INTO clan_events (id, clan_id, player_id, type, data, occurred_at, status, next_attempt_at)
@@ -107,6 +107,7 @@ export async function commitClanSync(input: ClanSync, now: Date) {
           CASE WHEN c.webhook_url IS NULL THEN 'stored' ELSE 'pending' END,
           CASE WHEN c.webhook_url IS NOT NULL THEN $5::timestamptz END
         FROM events e JOIN clans c ON c.id = e.clan_id WHERE c.status = 'active'
+        ORDER BY e.ord
         RETURNING status, type
       )
       SELECT decision.*, EXISTS (SELECT 1 FROM queued WHERE status = 'pending') AS pending,
