@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { db } from '../db/client.js';
-import { clanEvents, clanMemberships, players } from '../db/schema.js';
+import { clanEvents, clanMemberships, clans, players } from '../db/schema.js';
 import { parseId } from './clanApi.js';
 import { clanEnvelope, scheduleClanDrain } from './clanDelivery.js';
 
@@ -89,7 +89,7 @@ export async function redeliver(c: Context<Env>) {
       order by seq limit 500 for update
     ), requeued as (
       update clan_events e set status = 'pending', attempt_count = 0, next_attempt_at = ${now},
-        locked_until = null
+        dead_lettered_at = ${now}, locked_until = null
       from batch where e.seq = batch.seq and e.clan_id = ${id} returning e.seq
     )
     update clans set consecutive_failures = 0, retry_after = null, updated_at = ${now}
@@ -102,6 +102,8 @@ export async function testWebhook(c: Context<Env>) {
   const { id, webhookUrl } = c.var.clan;
   if (!webhookUrl) return c.json({ error: 'No webhook URL.', code: 'NO_WEBHOOK_URL' }, 409);
   const eventId = randomUUID();
+  // An explicit test must not wait out the pause left by earlier failures.
+  await db.update(clans).set({ consecutiveFailures: 0, retryAfter: null }).where(eq(clans.id, id));
   await db.insert(clanEvents).values({
     id: eventId, clanId: id, type: 'webhook.test', status: 'pending',
     data: { message: 'PB Tracker webhook test' }, occurredAt: c.var.now, nextAttemptAt: c.var.now,

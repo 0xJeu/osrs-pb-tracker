@@ -76,7 +76,8 @@ async function saveOnce(save: (code: string) => Promise<unknown>) {
 
 export async function setWebhook(id: number, url: string | null, now: Date) {
   const { db } = await import('../db/client.js');
-  await db.$client`UPDATE clans SET webhook_url = ${url}, updated_at = ${now} WHERE id = ${id}`;
+  await db.$client`UPDATE clans SET webhook_url = ${url},
+    consecutive_failures = 0, retry_after = NULL, updated_at = ${now} WHERE id = ${id}`;
 }
 
 export async function rotateCode(id: number, now: Date, cli = false) {
