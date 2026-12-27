@@ -1,3 +1,4 @@
+import { AmbiguousPicker } from './AmbiguousPicker';
 import { CopyLinkButton } from './CopyLinkButton';
 import { useMemo, useState } from 'react';
 import type { PbEntry, PlayerPayload } from '../lib/api';
@@ -84,7 +85,13 @@ export function PlayerView({ state, navigate }: { state: PlayerState; navigate: 
   }
   if (state.s === 'error') return <div className="pbt-panel-state">Could not load this profile.</div>;
   if (state.s === 'notFound') return <div className="pbt-panel-state">No synced profile found for "{state.name}".</div>;
-  if (state.s === 'ambiguous') return <div className="pbt-panel-state">{state.count} matching profiles found for "{state.name}".</div>;
+  if (state.s === 'ambiguous') {
+    return (
+      <div className="pbt-section" style={{ paddingTop: 40 }}>
+        <AmbiguousPicker name={state.name} matches={state.matches} onPick={state.pick} />
+      </div>
+    );
+  }
 
   const goToBossHighlighted = (boss: string) => navigate({ name: 'boss', boss, highlight: state.player.displayName });
 
@@ -166,6 +173,7 @@ function RaidGroupRows({ group, onBossClick }: { group: PlayerRaidGroup; onBossC
         tabIndex={0}
         onClick={() => onBossClick(group.summary.key)}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') onBossClick(group.summary.key);
         }}
       >

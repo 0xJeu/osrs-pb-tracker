@@ -23,6 +23,7 @@ export interface BossLeaderboardState {
   rows: LeaderboardRow[];
   leaderboardOffset: number;
   setLeaderboardOffset: (offset: number) => void;
+  retryLeaderboard: () => void;
   titleParts: { primary: string; secondary: string };
   highlight?: string;
 }
@@ -54,6 +55,7 @@ export function useBossLeaderboard(route: Route, bosses: LoadState<string[]>): B
   const [leaderboard, setLeaderboard] = useState<LoadState<LeaderboardPage>>({ s: 'idle' });
   const [leaderboardBoss, setLeaderboardBoss] = useState<string | null>(null);
   const [isPageLoading, setIsPageLoading] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
 
   // The boss page's selected boss is driven by the URL (route.boss), not the
   // other way around - landing directly on /boss/<key>, following a link, or
@@ -82,6 +84,7 @@ export function useBossLeaderboard(route: Route, bosses: LoadState<string[]>): B
     // the browser jump before the next page arrives. A boss change still gets
     // the full loading state so stale rows never appear under a new heading.
     if (leaderboardBoss !== selectedBoss) setLeaderboard({ s: 'loading' });
+    else setLeaderboard((current) => current.s === 'error' ? { s: 'loading' } : current);
     setIsPageLoading(true);
     setLeaderboardBoss(selectedBoss);
     api.getLeaderboardPage(
@@ -101,7 +104,7 @@ export function useBossLeaderboard(route: Route, bosses: LoadState<string[]>): B
         setIsPageLoading(false);
       });
     return () => { alive = false; };
-  }, [route.name, selectedBoss, highlight, requestedOffset]);
+  }, [route.name, selectedBoss, highlight, requestedOffset, reloadCount]);
 
   const displayLeaderboard = selectDisplayLeaderboard(selectedBoss, leaderboardBoss, leaderboard);
   const rows = useMemo(() => (isLoaded(displayLeaderboard) ? displayLeaderboard.data.rows : []), [displayLeaderboard]);
@@ -114,6 +117,7 @@ export function useBossLeaderboard(route: Route, bosses: LoadState<string[]>): B
     rows,
     leaderboardOffset: requestedOffset ?? 0,
     setLeaderboardOffset: setRequestedOffset,
+    retryLeaderboard: () => setReloadCount((count) => count + 1),
     titleParts,
     highlight,
   };
