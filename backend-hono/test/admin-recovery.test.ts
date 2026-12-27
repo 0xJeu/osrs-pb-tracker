@@ -216,6 +216,23 @@ describe('recovery admin', () => {
     });
   });
 
+  it('returns only the newest 200 feedback submissions', async () => {
+    const start = Date.parse('2026-08-01T12:00:00.000Z');
+    await db.insert(feedback).values(Array.from({ length: 201 }, (_, i) => ({
+      message: `Feedback ${i}`, context: null, createdAt: new Date(start + i * 1000),
+    })));
+    const { cookie } = await login();
+
+    const response = await app.request('/api/admin/recovery/feedback', {
+      headers: sessionHeaders(cookie),
+    });
+
+    const body = (await response.json()) as { feedback: Array<{ message: string }> };
+    expect(body.feedback).toHaveLength(200);
+    expect(body.feedback[0].message).toBe('Feedback 200');
+    expect(body.feedback[199].message).toBe('Feedback 1');
+  });
+
   it('rate-limits repeated failed logins without blocking a different source', async () => {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       expect((await login('wrong-password-value', 'admin', '192.0.2.1')).response.status).toBe(401);

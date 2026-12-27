@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { resolveDatabaseUrl } from './connection.js';
 
 export type DatabaseRole = 'destructive-test' | 'seeded-staging';
 
@@ -43,6 +44,11 @@ export async function assertDatabaseTarget(expectedRole: DatabaseRole): Promise<
   if (!connectionString) {
     throw new Error('Database safety check failed: DATABASE_URL is required');
   }
+  if (resolveDatabaseUrl() !== connectionString) {
+    throw new Error(
+      'Database safety check failed: the client would connect to a different database than DATABASE_URL (check DATABASE_TARGET and DATABASE_URL_PRIMARY/STANDBY)'
+    );
+  }
 
   const sql = neon(connectionString);
   const rows = (await sql`
@@ -60,4 +66,8 @@ export async function assertDatabaseTarget(expectedRole: DatabaseRole): Promise<
       'Database safety check failed: DATABASE_URL does not match the configured Neon target'
     );
   }
+
+  // Pinned so that a later dotenv load or a child process cannot redirect the client.
+  process.env.DATABASE_TARGET = 'primary';
+  process.env.DATABASE_URL_PRIMARY = connectionString;
 }
