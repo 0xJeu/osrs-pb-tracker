@@ -27,6 +27,8 @@ export const cachePolicies = {
   // Negative lookups are safe to retain, but use a shorter fallback in case
   // an invalidation request ever fails after a player first syncs.
   notFound: { maxAgeSeconds: 3600, staleWhileRevalidateSeconds: 86400, downstream: downstreamCache },
+  // A response rendered with fallbacks after a temporary failure.
+  degraded: { maxAgeSeconds: 60, staleWhileRevalidateSeconds: 0, downstream: { maxAgeSeconds: 30, staleWhileRevalidateSeconds: 0 } },
 } as const satisfies Record<string, SharedCachePolicy>;
 
 function cacheControlValue(lifetime: CacheLifetime) {

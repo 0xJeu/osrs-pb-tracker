@@ -11,6 +11,7 @@ vi.hoisted(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it.each(['player/A%00', 'boss/vorkath%00', 'boss/vorkath?highlight=A&highlight=%00'])(
@@ -129,4 +130,17 @@ it('drops v without generating a version for a missing card', async () => {
   expect(response.headers.get('Location')).toBe(origin + player.toLowerCase());
   expect(response.headers.get('Content-Type')).not.toBe('image/png');
   expect(await response.text()).toBe('');
+});
+
+it('caches a PNG only briefly when an asset fetch fails', async () => {
+  vi.spyOn(leaderboard, 'request').mockResolvedValue(Response.json({
+    rows: [{ displayName: 'Leader', timeSeconds: 42 }], total: 5,
+  }, { headers: { 'Vercel-Cache-Tag': 'boss:vorkath' } }));
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('timeout')));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const response = await app.request('/api/share/boss/vorkath/card.png');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, max-age=60, stale-while-revalidate=0');
+  expect(response.headers.get('CDN-Cache-Control')).toBe('public, max-age=30, stale-while-revalidate=0');
+  expect(response.headers.get('Vercel-Cache-Tag')).toBe('boss:vorkath');
 });

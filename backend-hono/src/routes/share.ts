@@ -88,7 +88,9 @@ function preview(kind: 'player' | 'boss', png: boolean): Handler {
     }
     if (!card) return c.body(null, 404);
     const { renderCard } = await import('../lib/shareImage.js');
-    const bytes = await renderCard(card);
+    let degraded = false;
+    const bytes = await renderCard(card, () => { degraded = true; });
+    if (degraded) setSharedCache(c, cachePolicies.degraded, tags);
     c.header('Content-Type', 'image/png');
     return c.body(bytes);
   };

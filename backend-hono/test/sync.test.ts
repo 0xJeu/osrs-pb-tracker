@@ -628,6 +628,19 @@ describe('POST /api/sync', () => {
       return mocks.invalidateByTag.mock.calls.flatMap((call) => call[0] as string[]);
     }
 
+    it('invalidates every boss leaderboard the player is on when they rename', async () => {
+      const identity = { accountHash: 'renaming-account', installSecret: 'a'.repeat(20) };
+      await syncRequest({ ...identity, displayName: 'Old Name', pbs: { Vorkath: 80, Zulrah: 90 } });
+      mocks.invalidateByTag.mockReset();
+
+      const res = await syncRequest({ ...identity, displayName: 'New Name', pbs: { Vorkath: 80 } });
+      expect((await res.json()).updated).toBe(0);
+
+      const tags = invalidatedTags();
+      expect(tags).toContain(bossCacheTag('vorkath'));
+      expect(tags).toContain(bossCacheTag('zulrah'));
+    });
+
     it('invalidates bossList and search when a globally-new boss key is inserted', async () => {
       const secret = 'a'.repeat(20);
       // Establish the player on one boss first, so the later sync below is

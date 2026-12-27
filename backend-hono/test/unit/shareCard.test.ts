@@ -176,6 +176,24 @@ it('rejects the SPA fallback once per asset', async () => {
   expect(warn).toHaveBeenCalledWith('/boss-icons/nex.png');
 });
 
+it.each([
+  ['sarachnis', () => Promise.reject(new Error('timeout'))],
+  ['obor', async () => new Response('busy', { status: 503 })],
+])('retries %s after a cooldown when its fetch fails transiently', async (boss, fail) => {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const fetch = vi.fn().mockImplementationOnce(fail)
+    .mockImplementation(async () => new Response('png', { headers: { 'Content-Type': 'image/png' } }));
+  vi.stubGlobal('fetch', fetch);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(await loadIcon(boss)).toBeUndefined();
+  expect(await loadIcon(boss)).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(now + 60_000);
+  expect(await loadIcon(boss)).toBeDefined();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 function expectPng(png: Buffer) {
   expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
   expect(png.toString('ascii', 12, 16)).toBe('IHDR');
