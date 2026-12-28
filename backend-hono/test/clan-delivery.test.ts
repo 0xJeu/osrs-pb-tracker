@@ -150,6 +150,50 @@ it('expires before background delivery at 72 hours but allows explicit redeliver
   expect(calls.map(call => call.id)).toEqual([id]);
 }, 15000);
 
+it('keeps a redelivered old event retryable for 72 hours from the requeue', async () => {
+  const clan = await createClan('abc', url);
+  const id = await queue(clan.id);
+  await db.update(clanEvents).set({
+    occurredAt: new Date(Date.now() - 96 * hour), status: 'dead_letter', deadLetteredAt: new Date(Date.now() - 24 * hour),
+  });
+  await clanRequest(clan.apiKey, '/events/redeliver', 'POST', { eventIds: [id] });
+  status = 502;
+  const first = (await event(id)).nextAttemptAt!;
+  await drainClans(first, { random: () => 0.5 });
+  expect(await event(id)).toMatchObject({ status: 'pending', attemptCount: 1 });
+  status = 204;
+  expect((await drainClans((await event(id)).nextAttemptAt!)).delivered).toBe(1);
+  expect((await event(id)).status).toBe('delivered');
+}, 20000);
+
+it('expires a redelivered event 72 hours after the requeue, even between retries', async () => {
+  status = 502;
+  const clan = await createClan('abc', url);
+  const id = await queue(clan.id);
+  await db.update(clanEvents).set({ status: 'dead_letter', deadLetteredAt: now });
+  await clanRequest(clan.apiKey, '/events/redeliver', 'POST', { eventIds: [id] });
+  const requeuedAt = (await event(id)).nextAttemptAt!;
+  await drainClans(new Date(+requeuedAt + 71 * hour));
+  expect((await event(id)).status).toBe('pending');
+  expect((await drainClans(new Date(+requeuedAt + 72 * hour))).expired).toBe(1);
+  expect(await event(id)).toMatchObject({ status: 'dead_letter', lastError: 'expired' });
+}, 20000);
+
+it.each(['a webhook test', 'a new webhook URL'])('lifts the delivery pause after %s', async (action) => {
+  const clan = await createClan('abc', url);
+  await db.update(clans).set({ consecutiveFailures: 8, retryAfter: new Date(Date.now() + 24 * hour) });
+  if (action === 'a webhook test') {
+    expect((await clanRequest(clan.apiKey, '/webhook/test', 'POST')).status).toBe(202);
+  } else {
+    await runClanCommand(['set-webhook', '--slug', clan.slug, '--url', url], new Date());
+    await queue(clan.id);
+    await db.update(clanEvents).set({ occurredAt: new Date(), nextAttemptAt: new Date() });
+  }
+  expect(await breaker(clan.id)).toMatchObject({ consecutiveFailures: 0, retryAfter: null });
+  expect((await drainClans(new Date(Date.now() + 1000))).delivered).toBe(1);
+  expect(calls).toHaveLength(1);
+}, 20000);
+
 it('does not follow a redirect', async () => {
   status = 302;
   const id = await queue((await createClan('abc', url)).id);
