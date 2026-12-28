@@ -89,6 +89,7 @@ export function BossView({
   leaderboard,
   isPageLoading,
   setLeaderboardOffset,
+  retryLeaderboard,
   rows,
   lookupPlayer,
 }: {
@@ -101,6 +102,7 @@ export function BossView({
   leaderboard: LoadState<LeaderboardPage>;
   isPageLoading: boolean;
   setLeaderboardOffset: (offset: number) => void;
+  retryLeaderboard: () => void;
   rows: LeaderboardRow[];
   lookupPlayer: (name: string) => void;
 }) {
@@ -221,7 +223,14 @@ export function BossView({
         aria-busy={isPageLoading}
       >
         {leaderboard.s === 'loading' && <div className="pbt-panel-state">Loading leaderboard...</div>}
-        {leaderboard.s === 'error' && <div className="pbt-panel-state">Leaderboard unavailable.</div>}
+        {leaderboard.s === 'error' && (
+          <>
+            <div className="pbt-panel-state">Leaderboard unavailable.</div>
+            <div className="pbt-pagination" style={{ justifyContent: 'flex-start', padding: '0 8px' }}>
+              <button type="button" className="pbt-pagination-step" onClick={retryLeaderboard}>Retry</button>
+            </div>
+          </>
+        )}
         {isLoaded(leaderboard) && rows.length === 0 && <div className="pbt-panel-state">No synced PBs for this boss yet.</div>}
         {page && (
           <LeaderboardPagination

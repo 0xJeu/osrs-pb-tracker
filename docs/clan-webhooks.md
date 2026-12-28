@@ -7,7 +7,8 @@ the sender. It does not prove someone played on a particular game client.
 
 ## Set up sharing
 
-Request credentials from PB Tracker. Self-service setup is coming. Give us a
+Request and manage your clan at https://osrspb.com/clans.
+Read the guide at https://osrspb.com/docs/clans. Give us a
 public HTTPS endpoint on port 443 that accepts POST directly, without a
 redirect. If you start without an endpoint, events appear as `stored` in
 your event log.
@@ -162,14 +163,16 @@ single space in the body matters.
    probe tests recovery. Quiet periods can delay attempts until a later
    sync that queues a webhook, a test or redelivery request, or the daily check.
 2. After eight failed attempts, or when any delivery check finds an outstanding
-   event at least 72 hours old, its status becomes `dead_letter`. Fix your
+   event at least 72 hours old (counted from the requeue for a redelivered
+   event), its status becomes `dead_letter`. Fix your
    receiver and check `GET /api/clan/v1/me` for delivery health.
 3. Recover from the 30-day log with `GET /api/clan/v1/events?after=1041`.
    Alternatively, request signed redelivery with
    `POST /api/clan/v1/events/redeliver` and `{"allDeadLetters":true}`.
    Redelivery clears the pause and restarts attempts. The event id stays
    the same and the signature uses the current secret and a fresh timestamp.
-   Secret rotation takes effect immediately.
+   Secret rotation takes effect immediately. Sending a test event or changing
+   the webhook URL also clears the pause.
 
 Delivery is at least once and can arrive out of order. Use `sequence` and
 `timestamp` for ordering. Events from the same sync share a `timestamp` and
@@ -218,7 +221,7 @@ Errors include a human-readable `error` and a machine-readable `code`.
 | HTTP | Codes |
 | --- | --- |
 | 400 | `INVALID_QUERY`, `INVALID_BODY` |
-| 401 | `UNAUTHORIZED` |
+| 401 | `UNAUTHORIZED`, including a deleted clan’s key |
 | 403 | `CLAN_SUSPENDED` |
 | 404 | `MEMBER_NOT_FOUND` |
 | 409 | `NO_WEBHOOK_URL` for a test or redelivery |

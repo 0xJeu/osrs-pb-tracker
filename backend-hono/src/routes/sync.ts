@@ -797,6 +797,16 @@ sync.post('/', async (c) => {
     );
   }
 
+  // Leaderboards (and the overview and share cards built on them) print the
+  // display name, so a rename stales every board the player is on.
+  if (!created && committed.previousName !== null) {
+    const rows = await db
+      .select({ boss: personalBests.boss })
+      .from(personalBests)
+      .where(eq(personalBests.playerId, playerId));
+    invalidationTags.push(...rows.map((row) => bossCacheTag(row.boss)));
+  }
+
   const snapshotPublishResult = meaningfulChange
     ? await publishPublicSnapshot()
     : 'disabled';

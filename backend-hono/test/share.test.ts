@@ -81,7 +81,7 @@ it('returns a tagged PNG with downstream caching', async () => {
   await insertTestPlayerWithPb({ boss: 'vorkath', displayName: 'Leader', timeSeconds: 50 });
   const original = globalThis.fetch;
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
-    String(input).startsWith(origin + '/') ? Promise.reject(new Error('offline')) : original(input, init));
+    String(input).startsWith(origin + '/') ? Promise.resolve(new Response(null, { status: 404 })) : original(input, init));
   const response = await app.request(boss + '/card.png');
   expect(response.status).toBe(200);
   expect(response.headers.get('Content-Type')).toBe('image/png');

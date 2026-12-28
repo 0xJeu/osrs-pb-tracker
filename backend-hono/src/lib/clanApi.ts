@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { clanCodes, clans } from '../db/schema.js';
+import { clanCodes, clanRequests, clans } from '../db/schema.js';
 import { displayCode } from './clanCode.js';
 
 export function parseId(raw: string) {
@@ -24,6 +24,10 @@ export async function clanSummaries(id?: number) {
     id: clans.id,
     slug: clans.slug,
     name: clans.name,
+    requestId: clanRequests.id,
+    womGroupId: clanRequests.womGroupId,
+    suspendedBy: clans.suspendedBy,
+    deletedAt: clans.deletedAt,
     status: clans.status,
     webhookUrl: clans.webhookUrl,
     legacyUrl: clans.legacyUrl,
@@ -41,8 +45,20 @@ export async function clanSummaries(id?: number) {
       where clan_id = ${clans.id} and status = 'dead_letter')`,
     createdAt: clans.createdAt,
   }).from(clans)
+    .leftJoin(clanRequests, eq(clanRequests.clanId, clans.id))
     .innerJoin(clanCodes, and(eq(clanCodes.clanId, clans.id), eq(clanCodes.status, 'active')))
     .where(id === undefined ? undefined : eq(clans.id, id))
     .orderBy(clans.id);
   return rows.map((row) => ({ ...row, code: displayCode(row.code) }));
+}
+
+export function requestView(row: typeof clanRequests.$inferSelect) {
+  const { id, name, womGroupId, status, createdAt, decidedAt } = row;
+  return { id, name, womGroupId, womUrl: `https://wiseoldman.net/groups/${womGroupId}`, status, createdAt, decidedAt };
+}
+
+export function uniqueConflict(error: unknown, constraint: string): boolean {
+  const failure = error as { cause?: unknown; code?: string; constraint?: string };
+  return failure.code === '23505' && failure.constraint === constraint ||
+    !!failure.cause && uniqueConflict(failure.cause, constraint);
 }

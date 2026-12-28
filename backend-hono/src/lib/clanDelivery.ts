@@ -36,8 +36,8 @@ export function resetClanDelivery() {
 }
 
 async function maintain(now: Date, signal: AbortSignal, background: boolean) {
-  // Explicit redelivery retains dead_lettered_at through the first new attempt.
-  // Its delivery window starts at requeue, without changing the envelope.
+  // Redelivery stamps dead_lettered_at with the requeue time, kept while retrying.
+  // Its delivery window starts there, without changing the envelope.
   const cutoff = expiryCutoff(now);
   // Null retention cutoffs disable both deletes on background drains.
   const eventCutoff = background ? null : new Date(+now - 30 * 86400_000);
@@ -46,8 +46,8 @@ async function maintain(now: Date, signal: AbortSignal, background: boolean) {
     WITH expired AS (
       UPDATE clan_events SET status = 'dead_letter', dead_lettered_at = $1, last_error = 'expired',
         locked_until = NULL, next_attempt_at = NULL
-      WHERE status IN ('pending', 'in_flight') AND occurred_at <= $2 AND ($3::timestamptz IS NULL OR occurred_at > $3)
-        AND (dead_lettered_at IS NULL OR next_attempt_at <= $2)
+      WHERE status IN ('pending', 'in_flight') AND COALESCE(dead_lettered_at, occurred_at) <= $2
+        AND ($3::timestamptz IS NULL OR occurred_at > $3)
       RETURNING 1
     ), events AS (
       DELETE FROM clan_events WHERE occurred_at <= $3 RETURNING status
@@ -74,7 +74,7 @@ async function claim(now: Date, probes: number[], signal: AbortSignal): Promise<
       SELECT e.seq FROM clan_events e JOIN clans c ON c.id = e.clan_id
       WHERE ((e.status = 'pending' AND e.next_attempt_at <= $1)
          OR (e.status = 'in_flight' AND e.locked_until < $1))
-        AND (e.occurred_at > $4 OR (e.dead_lettered_at IS NOT NULL AND e.next_attempt_at > $4))
+        AND COALESCE(e.dead_lettered_at, e.occurred_at) > $4
         AND c.status = 'active' AND c.webhook_url IS NOT NULL
         AND (c.retry_after IS NULL OR c.retry_after <= $1)
         AND NOT (c.id = ANY($3::int[]))
@@ -123,7 +123,8 @@ async function finish(row: Claim, now: Date, result: DeliveryResult, random: () 
   const updated = await db.$client(`
     WITH finished AS (
       UPDATE clan_events SET status = $3, attempt_count = $4, next_attempt_at = $5,
-        dead_lettered_at = $6, last_http_status = $7, last_error = $8,
+        dead_lettered_at = CASE WHEN $3 = 'pending' THEN dead_lettered_at ELSE $6 END,
+        last_http_status = $7, last_error = $8,
         last_attempt_at = $9, delivered_at = $10, locked_until = NULL
       WHERE seq = $1 AND status = 'in_flight' AND locked_until = $2
       RETURNING clan_id

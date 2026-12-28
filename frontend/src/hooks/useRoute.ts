@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 export type Route =
   | { name: 'home' }
+  | { name: 'clans' }
+  | { name: 'clanDocs'; page: 'start' | 'api' | 'webhooks' }
   | { name: 'leaderboards' }
   | { name: 'boss'; boss: string; highlight?: string }
   | { name: 'player'; player: string }
@@ -12,6 +14,10 @@ export type Route =
 
 export function routeFromPath(): Route {
   const rest = window.location.pathname;
+  if (rest === '/clans') return { name: 'clans' };
+  if (rest === '/docs/clans') return { name: 'clanDocs', page: 'start' };
+  if (rest === '/docs/clans/api') return { name: 'clanDocs', page: 'api' };
+  if (rest === '/docs/clans/webhooks') return { name: 'clanDocs', page: 'webhooks' };
   if (rest === '/about') return { name: 'about' };
   if (rest === '/faq') return { name: 'faq' };
   if (rest === '/setup') return { name: 'setup' };
@@ -37,6 +43,10 @@ export function routeFromPath(): Route {
 
 function pathFromRoute(next: Route): string {
   switch (next.name) {
+    case 'clans':
+      return '/clans';
+    case 'clanDocs':
+      return next.page === 'start' ? '/docs/clans' : `/docs/clans/${next.page}`;
     case 'player':
       return `/player/${encodeURIComponent(next.player)}`;
     case 'boss':

@@ -250,7 +250,8 @@ feedbackApi.get('/', async (c) => {
       createdAt: feedback.createdAt,
     })
     .from(feedback)
-    .orderBy(desc(feedback.createdAt));
+    .orderBy(desc(feedback.createdAt))
+    .limit(200);
 
   return c.json({
     feedback: rows.map((entry) => ({

@@ -17,6 +17,7 @@ import {
   reactivatePlayerInstallCredential,
   RecoveryDecisionConflictError,
   rejectInstallRecoveryCandidate,
+  reopenRejectedInstallRecoveryCandidate,
   revokePlayerInstallCredential,
 } from '../src/lib/installRecovery.js';
 import { hashSecret, resetRateLimiter } from '../src/lib/secret.js';
@@ -567,6 +568,28 @@ describe('install credential recovery', () => {
       .from(personalBests)
       .where(eq(personalBests.boss, 'zulrah'));
     expect(zulrah.timeSeconds).toBe(80);
+  });
+
+  it('refuses to reopen a candidate whose installation was revoked', async () => {
+    await establishIncumbent();
+    const mismatch = await syncRequest(candidateSecret, { Zulrah: 75 });
+    const recoveryId = (await mismatch.json()).recoveryId as number;
+    await promoteInstallRecoveryCandidate(recoveryId, 'local-test-admin');
+    const [candidateInstall] = await db
+      .select()
+      .from(playerInstallCredentials)
+      .where(eq(playerInstallCredentials.secretHash, hashSecret(candidateSecret)));
+    await revokePlayerInstallCredential(candidateInstall.id, 'local-test-admin', 'Lost machine.');
+
+    await expect(
+      reopenRejectedInstallRecoveryCandidate(recoveryId, 'local-test-admin', 'Try again.')
+    ).rejects.toThrow('reactivate');
+
+    const [candidate] = await db
+      .select()
+      .from(installRecoveryCandidates)
+      .where(eq(installRecoveryCandidates.id, recoveryId));
+    expect(candidate.status).toBe('rejected');
   });
 
   it('supports explicit revoke and reactivation without silently reauthorizing', async () => {

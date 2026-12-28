@@ -22,7 +22,7 @@ const blocked = new BlockList();
 for (const range of [
   '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16',
   '172.16.0.0/12', '192.0.0.0/24', '192.168.0.0/16', '198.18.0.0/15', '224.0.0.0/4',
-  '240.0.0.0/4', '::/96', '2002::/16', 'fc00::/7', 'fe80::/10', 'ff00::/8', '64:ff9b::/96',
+  '240.0.0.0/4', '::/96', '2001::/32', '64:ff9b:1::/48', '2002::/16', 'fc00::/7', 'fe80::/10', 'ff00::/8', '64:ff9b::/96',
 ]) {
   const [address, prefix] = range.split('/');
   blocked.addSubnet(address, Number(prefix), isIP(address) === 6 ? 'ipv6' : 'ipv4');
@@ -62,19 +62,30 @@ export type DeliveryResult = {
     'dns_failed' | 'tls_failed' | 'connection_failed' | 'not_configured' | null;
 };
 
-export async function sendWebhook(
-  raw: string, body: string, headers: Record<string, string>, timeoutMs: number,
-  lookup: Lookup = host => resolve(host, { all: true }),
+export function sendWebhook(
+  raw: string, body: string, headers: Record<string, string>, timeoutMs: number, lookup?: Lookup,
 ): Promise<DeliveryResult> {
+  return attempt(raw, body, headers, timeoutMs, lookup);
+}
+
+export function getChallenge(raw: string, timeoutMs: number, lookup?: Lookup) {
+  return attempt(raw, undefined, {}, timeoutMs, lookup);
+}
+
+async function attempt(
+  raw: string, body: string | undefined, headers: Record<string, string>, timeoutMs: number,
+  lookup: Lookup = host => resolve(host, { all: true }),
+): Promise<DeliveryResult & { body?: string }> {
   const target = webhookTarget(raw);
   if (!target) return { status: null, error: 'blocked_address' };
   const transport = target.protocol === 'http:' ? http : https;
   return new Promise(resolveAttempt => {
     // Avoid pooled sockets and check DNS inside the connection itself. Local
     // development is pinned to a literal loopback address and bypasses DNS.
+    let observedStatus: number | null = null;
     const request = transport.request(target, {
-      method: 'POST', agent: false,
-      headers: {
+      method: body === undefined ? 'GET' : 'POST', agent: false,
+      headers: body === undefined ? {} : {
         ...headers,
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(body),
@@ -92,8 +103,28 @@ export async function sendWebhook(
         }).catch(() => callback(new Error('dns_failed'), '', 0));
       },
     }, response => {
-      clearTimeout(timer);
       const status = response.statusCode!;
+      observedStatus = status;
+      if (body === undefined && status >= 200 && status < 300) {
+        let data = Buffer.alloc(0);
+        response.on('data', (chunk: Buffer) => {
+          if (data.length + chunk.length > 1024) {
+            clearTimeout(timer);
+            resolveAttempt({ status, error: 'http_status' });
+            response.destroy();
+          } else data = Buffer.concat([data, chunk]);
+        });
+        response.on('error', () => {
+          clearTimeout(timer);
+          resolveAttempt({ status, error: 'connection_failed' });
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          resolveAttempt({ status, error: null, body: data.toString() });
+        });
+        return;
+      }
+      clearTimeout(timer);
       response.destroy();
       resolveAttempt({
         status,
@@ -102,14 +133,14 @@ export async function sendWebhook(
       });
     });
     const timer = setTimeout(() => {
-      resolveAttempt({ status: null, error: 'timeout' });
+      resolveAttempt({ status: observedStatus, error: 'timeout' });
       request.destroy();
     }, Math.min(timeoutMs, 5000));
     request.on('error', (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       const reason = error.message;
       resolveAttempt({
-        status: null,
+        status: observedStatus,
         error: reason === 'blocked_address' || reason === 'dns_failed' ? reason :
           /TLS|CERT|SSL|VERIFY|SELF_SIGNED/.test(error.code ?? '') ? 'tls_failed' : 'connection_failed',
       });

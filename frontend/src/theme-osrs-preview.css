@@ -646,3 +646,41 @@
   .pbt .feedback-actions { width: 100%; }
   .pbt .feedback-actions button { flex: 1; }
 }
+
+.pbt .clan-page, .pbt .clan-docs { min-width: 0; overflow-wrap: anywhere; color-scheme: dark; }
+.pbt .clan-page a { color: var(--pbt-orange); text-decoration: underline; }
+.pbt .clan-page .recovery-form { margin: 18px 0; grid-template-columns: minmax(0, 1fr); }
+.pbt .clan-save-fields { position: absolute; left: -9999px; }
+.pbt .clan-panel { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pbt .clan-row, .pbt .clan-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin: 12px 0; }
+.pbt .clan-tabs { margin: 24px 0; border-bottom: 1px solid var(--pbt-line); }
+.pbt .clan-tabs button, .pbt .clan-tabs a {
+  padding: 8px 0; background: transparent; color: var(--pbt-yellow); font: inherit;
+  border: 0; border-bottom: 3px solid transparent; cursor: pointer;
+}
+.pbt .clan-tabs [aria-pressed="true"], .pbt .clan-tabs [aria-current], .pbt .clan-tabs :hover { border-color: var(--pbt-orange); }
+.pbt .clan-page :focus-visible, .pbt .clan-docs :focus-visible { outline: 2px solid var(--pbt-orange); outline-offset: 2px; }
+.pbt .clan-page select { padding: 8px; background: var(--pbt-bg-2); color: var(--pbt-yellow); border: 1px solid var(--pbt-line); }
+.pbt .clan-badge { padding: 4px 10px; border: 1px solid currentColor; color: var(--pbt-orange); border-radius: 20px; }
+.pbt .clan-active { color: var(--pbt-yellow); }
+.pbt .clan-health { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pbt .clan-health dd { margin: 0; color: var(--pbt-yellow); }
+.pbt .clan-page code, .pbt .clan-docs pre {
+  display: block; padding: 12px; background: var(--pbt-fill); border: 1px solid var(--pbt-line-soft);
+  color: var(--pbt-yellow); font-family: monospace; max-width: 100%; box-sizing: border-box;
+}
+.pbt .clan-docs pre code { padding: 0; background: transparent; border: 0; white-space: pre; }
+.pbt .clan-docs pre, .pbt .clan-scroll { overflow-x: auto; margin: 16px 0; }
+.pbt .clan-scroll table { width: 100%; border-collapse: collapse; overflow-wrap: normal; }
+.pbt .clan-scroll th, .pbt .clan-scroll td { padding: 12px; text-align: left; border: 1px solid var(--pbt-line); }
+.pbt .clan-scroll th { background: var(--pbt-bg-2); color: var(--pbt-yellow); }
+
+/* Keep headers and horizontal scrolling instead of the site's mobile card layout. */
+@media (max-width: 560px) {
+  .pbt .clan-scroll table { display: table; }
+  .pbt .clan-scroll thead { display: table-header-group; }
+  .pbt .clan-scroll tbody { display: table-row-group; }
+  .pbt .clan-scroll tr { display: table-row; }
+  .pbt .clan-scroll td { display: table-cell; }
+  .pbt .clan-scroll td::before { content: none; }
+}
