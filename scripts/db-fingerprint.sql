@@ -4,51 +4,12 @@
 
 SET TIME ZONE 'UTC';
 
-SELECT table_name || '|' || row_count || '|' || max_id || '|' || digest
-FROM (
-  SELECT
-    'feedback' AS table_name,
-    count(*)::text AS row_count,
-    coalesce(max(id), 0)::text AS max_id,
-    coalesce(md5(string_agg(md5(row_to_json(t)::text), '' ORDER BY id)), md5('')) AS digest
-  FROM feedback t
-
-  UNION ALL
-
-  SELECT
-    'personal_bests',
-    count(*)::text,
-    coalesce(max(id), 0)::text,
-    coalesce(md5(string_agg(md5(row_to_json(t)::text), '' ORDER BY id)), md5(''))
-  FROM personal_bests t
-
-  UNION ALL
-
-  SELECT
-    'player_name_history',
-    count(*)::text,
-    coalesce(max(id), 0)::text,
-    coalesce(md5(string_agg(md5(row_to_json(t)::text), '' ORDER BY id)), md5(''))
-  FROM player_name_history t
-
-  UNION ALL
-
-  SELECT
-    'players',
-    count(*)::text,
-    coalesce(max(id), 0)::text,
-    coalesce(md5(string_agg(md5(row_to_json(t)::text), '' ORDER BY id)), md5(''))
-  FROM players t
-
-  UNION ALL
-
-  SELECT
-    'sync_attempts',
-    count(*)::text,
-    coalesce(max(id), 0)::text,
-    coalesce(md5(string_agg(md5(row_to_json(t)::text), '' ORDER BY id)), md5(''))
-  FROM sync_attempts t
-) application_tables
+-- Every table in public, so a newly added table cannot be silently left out.
+SELECT table_name || '|' || (xpath('/row/fingerprint/text()', query_to_xml(format(
+  'SELECT count(*) || ''|'' || coalesce(md5(string_agg(md5(row_to_json(t)::text), '''' ORDER BY md5(row_to_json(t)::text))), md5('''')) AS fingerprint FROM public.%I t',
+  table_name
+), false, true, '')))[1]::text
+FROM (SELECT tablename AS table_name FROM pg_tables WHERE schemaname = 'public') application_tables
 ORDER BY table_name;
 
 SELECT 'constraints|' || count(*) || '|' ||

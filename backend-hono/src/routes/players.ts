@@ -125,9 +125,12 @@ playersRoute.get('/:name', async (c) => {
     return c.json({ error: 'Name contains a NUL byte' }, 400);
   }
   const snapshot = await readPrimaryPublicSnapshot();
-  const snapshotIds = snapshot?.playerIdsByLookupName[nameLower];
+  const snapshotIds =
+    snapshot && Object.hasOwn(snapshot.playerIdsByLookupName, nameLower)
+      ? snapshot.playerIdsByLookupName[nameLower]
+      : undefined;
   let snapshotHasBrokenReferences = false;
-  if (snapshotIds && snapshotIds.length > 0) {
+  if (snapshot && snapshotIds && snapshotIds.length > 0) {
     const matches = snapshotIds
       .map((id) => snapshot.profilesByPlayerId[String(id)])
       .filter((profile) => profile !== undefined);

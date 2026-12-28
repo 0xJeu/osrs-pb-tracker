@@ -83,4 +83,9 @@ describe('public snapshot routes', () => {
     expect(response.status).toBe(404);
     expect(schedulePublicSnapshotRepair).toHaveBeenCalledTimes(1);
   });
+
+  it('treats an Object.prototype member name as an unknown player', async () => {
+    const response = await app.request('/api/players/constructor');
+    expect(response.status).toBe(404);
+  });
 });

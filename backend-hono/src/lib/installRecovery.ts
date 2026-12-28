@@ -716,6 +716,13 @@ async function reopenRejectedInstallRecoveryCandidateInternal(
          WHERE candidate.id = $1
            AND candidate.status IN ('rejected', 'invalidation_pending', 'invalidation_failed')
            AND player.install_secret_hash = candidate.incumbent_secret_hash
+           AND NOT EXISTS (
+             SELECT 1
+             FROM player_install_credentials AS credential
+             WHERE credential.player_id = candidate.player_id
+               AND credential.secret_hash = candidate.candidate_secret_hash
+               AND credential.status = 'revoked'
+           )
        ), reopened AS (
          UPDATE install_recovery_candidates AS candidate
          SET status = CASE WHEN EXISTS (
@@ -760,7 +767,7 @@ async function reopenRejectedInstallRecoveryCandidateInternal(
     | undefined;
   if (!reopened) {
     throw new RecoveryDecisionConflictError(
-      'Recovery candidate cannot be reopened or belongs to an obsolete credential epoch.'
+      'Recovery candidate cannot be reopened or belongs to an obsolete credential epoch. If its installation was revoked, reactivate that installation instead.'
     );
   }
   return {
