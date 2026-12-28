@@ -67,10 +67,11 @@ export function HomeView({
       if (aliasBoss) goToBoss(aliasBoss);
       return;
     }
-    const exactBoss = suggestions.find(
-      (suggestion) => suggestion.type === 'boss' && normalize(suggestion.value) === normalize(playerQuery)
-    );
-    if (exactBoss) goToBoss(exactBoss.value);
+    // Suggestions are debounced, so match the loaded boss list directly.
+    const exactBoss = isLoaded(bosses)
+      ? bosses.data.find((boss) => normalize(boss) === normalize(playerQuery))
+      : undefined;
+    if (exactBoss) goToBoss(exactBoss);
     else submitLookup(playerQuery);
   };
 

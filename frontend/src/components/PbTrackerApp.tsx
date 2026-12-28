@@ -46,7 +46,7 @@ export function PbTrackerApp() {
     leaderboard,
     isPageLoading,
     rows,
-    setLeaderboardOffset,
+    setLeaderboardOffset, retryLeaderboard,
     titleParts,
     highlight,
   } = bossLeaderboard;
@@ -125,6 +125,7 @@ export function PbTrackerApp() {
             leaderboard={leaderboard}
             isPageLoading={isPageLoading}
             setLeaderboardOffset={setLeaderboardOffset}
+            retryLeaderboard={retryLeaderboard}
             rows={rows}
             lookupPlayer={lookupPlayer}
           />
