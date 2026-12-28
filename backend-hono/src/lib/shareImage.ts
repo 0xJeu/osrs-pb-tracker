@@ -5,6 +5,10 @@ import satori, { init, type Font } from 'satori/standalone';
 import { bossBanner, bossFamily, bossVariant, formatTime, origin, resolveBossSlug, titleCase, type BossCard, type Card, type Summary } from './shareCard.js';
 
 const assets = new Map<string, Promise<ArrayBuffer | undefined>>();
+// Only transient failures get an entry. The cooldown keeps an outage from
+// turning every card request into another fetch.
+const retryAt = new Map<string, number>();
+const RETRY_COOLDOWN_MS = 60_000;
 
 async function fetchAsset(path: string) {
   try {
@@ -16,20 +20,28 @@ async function fetchAsset(path: string) {
     if (response.status === 200 && response.headers.get('content-type')?.startsWith(type)) {
       return await response.arrayBuffer();
     }
+    if (response.status === 429 || response.status >= 500) retryAt.set(path, Date.now() + RETRY_COOLDOWN_MS);
   } catch {
-    // Network errors and timeouts use the same fallback as a missing file.
+    // Network errors and timeouts use the same fallback as a missing file, but not for good.
+    retryAt.set(path, Date.now() + RETRY_COOLDOWN_MS);
   }
   console.warn(path);
 }
 
-function asset(path: string) {
+async function asset(path: string, onTransientFailure?: () => void) {
+  if (Date.now() >= (retryAt.get(path) ?? Infinity)) {
+    retryAt.delete(path);
+    assets.delete(path);
+  }
   if (!assets.has(path)) assets.set(path, fetchAsset(path));
-  return assets.get(path)!;
+  const data = await assets.get(path)!;
+  if (retryAt.has(path)) onTransientFailure?.();
+  return data;
 }
 
-export function loadIcon(boss: string) {
+export async function loadIcon(boss: string, onTransientFailure?: () => void) {
   const slug = resolveBossSlug(boss);
-  if (slug) return asset('/boss-icons/' + encodeURIComponent(slug) + '.png');
+  if (slug) return asset('/boss-icons/' + encodeURIComponent(slug) + '.png', onTransientFailure);
 }
 
 function box(style: Record<string, string | number>, children: unknown) {
@@ -69,10 +81,10 @@ function bossIcon(title: string, icon: ArrayBuffer | undefined, size: number) {
   } : title.charAt(0);
 }
 
-export async function loadBanner(boss: string) {
+export async function loadBanner(boss: string, onTransientFailure?: () => void) {
   const path = bossBanner(boss);
   if (!path || path.endsWith('.gif')) return;
-  const data = await asset(path);
+  const data = await asset(path, onTransientFailure);
   if (data) {
     const type = path.endsWith('.jpg') ? 'image/jpeg' : 'image/png';
     return 'data:' + type + ';base64,' + Buffer.from(data).toString('base64');
@@ -186,8 +198,8 @@ async function summaryContent(card: Summary, fonts: Font[], banner?: string) {
   ]);
 }
 
-async function bossContent(card: BossCard) {
-  const icon = await loadIcon(card.boss);
+async function bossContent(card: BossCard, onTransientFailure?: () => void) {
+  const icon = await loadIcon(card.boss, onTransientFailure);
   const title = titleCase(card.boss);
   const time = formatTime(card.timeSeconds);
   const panel = box({
@@ -204,13 +216,13 @@ async function bossContent(card: BossCard) {
   return box({ flexGrow: 1, alignItems: 'center', gap: 48 }, [panel, details]);
 }
 
-export async function renderCard(card: Card) {
+export async function renderCard(card: Card, onTransientFailure?: () => void) {
   const [geist, regular, bold, banner, content] = await Promise.all([
     ready ??= initialize(),
-    asset('/fonts/RuneScape-Chat-07.ttf'),
-    asset('/fonts/RuneScape-Chat-Bold-07.ttf'),
-    'best' in card ? loadBanner(card.best.boss) : undefined,
-    'best' in card ? undefined : bossContent(card),
+    asset('/fonts/RuneScape-Chat-07.ttf', onTransientFailure),
+    asset('/fonts/RuneScape-Chat-Bold-07.ttf', onTransientFailure),
+    'best' in card ? loadBanner(card.best.boss, onTransientFailure) : undefined,
+    'best' in card ? undefined : bossContent(card, onTransientFailure),
   ]);
   const fonts = regular && bold ? [
     { name: 'RuneScape Chat', data: regular, weight: 400 as const },
